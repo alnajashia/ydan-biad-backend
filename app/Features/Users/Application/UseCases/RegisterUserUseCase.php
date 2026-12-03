@@ -2,20 +2,23 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 
 class RegisterUserUseCase
 {
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly CustomerRepositoryInterface $customers,
     ) {}
 
     /**
-     * Register a new user. The account starts suspended (database default)
-     * until an admin activates it, so no token is issued here.
+     * Register a new customer user and create their linked customer profile.
+     * The account starts suspended until an admin activates it.
      */
     public function execute(RegisterUserDTO $dto): UserEntity
     {
@@ -24,7 +27,12 @@ class RegisterUserUseCase
             $this->storeImage($dto->identityBackImage),
         );
 
-        return $this->users->create($dto->toPersistenceArray());
+        return DB::transaction(function () use ($dto): UserEntity {
+            $user = $this->users->create($dto->toPersistenceArray());
+            $this->customers->create($dto->toCustomerPersistenceArray($user->id));
+
+            return $this->users->findById($user->id) ?? $user;
+        });
     }
 
     private function storeImage(UploadedFile|string $image): string

@@ -1,0 +1,134 @@
+<?php
+
+use App\Features\Customers\Domain\Enums\VerificationType;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Database\Seeders\CustomerReferenceSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+
+uses(RefreshDatabase::class);
+
+test('public reference endpoints return cities, branches, prices, and parcel types', function () {
+    $this->seed(CustomerReferenceSeeder::class);
+
+    $this->getJson('/api/customer/reference/cities')->assertOk()->assertJsonStructure(['data']);
+    $this->getJson('/api/customer/reference/branches')->assertOk()->assertJsonStructure(['data']);
+    $this->getJson('/api/customer/reference/prices')->assertOk()->assertJsonStructure(['data']);
+    $this->getJson('/api/customer/reference/parcel-types')->assertOk()->assertJsonStructure(['data']);
+});
+
+test('an authenticated customer can view and update their profile', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/customer/profile')
+        ->assertOk()
+        ->assertJsonStructure(['user', 'customer']);
+
+    $this->putJson('/api/customer/profile', [
+        'city' => 'صنعاء',
+        'district' => 'السبعين',
+        'current_address' => 'شارع حدة - جوار جولة المصباحي',
+        'latitude' => 15.3694,
+        'longitude' => 44.1910,
+    ])->assertOk()->assertJsonPath('customer.city', 'صنعاء');
+});
+
+test('a customer can request and verify a phone OTP', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $sendResponse = $this->postJson('/api/customer/phone/send-otp')->assertOk();
+    $code = $sendResponse->json('debug_code');
+
+    expect($code)->toBeString()->toHaveLength(6);
+
+    $this->postJson('/api/customer/phone/verify-otp', ['code' => $code])
+        ->assertOk()
+        ->assertJsonPath('message', 'Phone verified successfully.');
+
+    $customer = Customer::query()->where('user_id', $user->id)->first();
+    expect($customer->phone_verified_at)->not->toBeNull();
+});
+
+test('a customer can manage saved addresses', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $created = $this->postJson('/api/customer/addresses', [
+        'label' => 'المنزل',
+        'city' => 'تعز',
+        'district' => 'القاهرة',
+        'address_line' => 'شارع جمال',
+        'is_default' => true,
+    ])->assertCreated()->json('address');
+
+    $this->getJson('/api/customer/addresses')
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+
+    $this->deleteJson("/api/customer/addresses/{$created['id']}")->assertOk();
+    $this->getJson('/api/customer/addresses')->assertOk()->assertJsonCount(0, 'data');
+});
+
+test('a customer can create, list, track, favorite, and verify a shipment', function () {
+    $this->seed(CustomerReferenceSeeder::class);
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $created = $this->postJson('/api/customer/shipments', [
+        'recipient_name' => 'محمد عبدالله',
+        'recipient_phone' => '777123456',
+        'pickup_branch' => 'فرع تعز - المدينة',
+        'pickup_method' => 'another_address',
+        'pickup_person' => 'أحمد علي',
+        'pickup_address' => 'صنعاء - شارع الزبيري',
+        'pickup_date' => '2026-12-10',
+        'pickup_slot' => 'afternoon',
+        'parcels' => [
+            [
+                'type' => 'documents',
+                'description' => 'ملفات جامعية',
+                'item_count' => 2,
+                'weight' => 1.5,
+                'is_fragile' => false,
+                'has_chemicals' => false,
+            ],
+        ],
+    ])->assertCreated()->json('shipment');
+
+    expect($created['tracking_number'])->toStartWith('YB-');
+
+    $this->getJson('/api/customer/dashboard')
+        ->assertOk()
+        ->assertJsonPath('stats.total', 1);
+
+    $this->getJson('/api/customer/shipments')
+        ->assertOk()
+        ->assertJsonPath('counts.all', 1);
+
+    $this->getJson("/api/customer/shipments/track/{$created['tracking_number']}")
+        ->assertOk()
+        ->assertJsonPath('shipment.id', $created['id']);
+
+    $this->postJson("/api/customer/shipments/{$created['id']}/favorite")
+        ->assertOk()
+        ->assertJsonPath('is_favorite', true);
+
+    $shipmentModel = Shipment::query()->findOrFail($created['id']);
+    $pickupCode = $shipmentModel->verifications()
+        ->where('verification_type', VerificationType::PickupFromCustomer)
+        ->value('code');
+
+    $this->postJson("/api/customer/shipments/{$created['id']}/verify-receipt", [
+        'code' => $pickupCode,
+    ])->assertOk()
+        ->assertJsonStructure(['message', 'branch_confirmation_code', 'shipment'])
+        ->assertJsonPath('shipment.status', 'in_transit');
+
+    $this->getJson('/api/customer/notifications')
+        ->assertOk()
+        ->assertJsonPath('unread_count', 1);
+});
