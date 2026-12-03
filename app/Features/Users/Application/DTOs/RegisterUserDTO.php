@@ -4,6 +4,8 @@ namespace App\Features\Users\Application\DTOs;
 
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
+use App\Features\Users\Domain\Enums\UserRole;
+use App\Features\Users\Domain\Enums\UserStatus;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use DateTimeImmutable;
 use Illuminate\Http\UploadedFile;
@@ -80,11 +82,13 @@ final readonly class RegisterUserDTO
             'phone' => $this->phone->value,
             'password' => $this->password,
             'gender' => $this->gender->value,
+            'status' => UserStatus::Suspended->value,
             'identity_type' => $this->identityType->value,
             'identity_number' => $this->identityNumber,
             'identity_front_image' => $this->identityFrontImage,
             'identity_back_image' => $this->identityBackImage,
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
+            'role' => UserRole::Customer->value,
         ];
     }
 
