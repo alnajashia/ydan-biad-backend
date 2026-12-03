@@ -3,6 +3,7 @@
 namespace App\Features\Users\Infrastructure\Persistence\Models;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\Enums\UserRole;
@@ -50,6 +51,14 @@ class User extends Authenticatable
     public function customer(): HasOne
     {
         return $this->hasOne(Customer::class);
+    }
+
+    /**
+     * Get the employee profile for the user.
+     */
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
     }
 
     /**

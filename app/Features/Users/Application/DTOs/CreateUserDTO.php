@@ -29,7 +29,6 @@ final readonly class CreateUserDTO
 
     public static function toDto(array $data): self
     {
-      
 
         return new self(
             fullName: $data['full_name'],
@@ -41,9 +40,9 @@ final readonly class CreateUserDTO
             identityFrontImage: $data['identity_front_image'],
             identityBackImage: $data['identity_back_image'],
             identityExpiryDate: new DateTimeImmutable($data['identity_expiry_date']),
-            status: isset($validated['status']) ? UserStatus::from($validated['status']) : UserStatus::Suspended,
-            accountVerifiedAt: isset($validated['account_verified_at']) ? new DateTimeImmutable($validated['account_verified_at']) : null,
-            role: isset($validated['role']) ? UserRole::from($validated['role']) : UserRole::Customer,
+            status: isset($data['status']) ? UserStatus::from($data['status']) : UserStatus::Suspended,
+            accountVerifiedAt: isset($data['account_verified_at']) ? new DateTimeImmutable($data['account_verified_at']) : null,
+            role: isset($data['role']) ? UserRole::from($data['role']) : UserRole::Customer,
         );
     }
 

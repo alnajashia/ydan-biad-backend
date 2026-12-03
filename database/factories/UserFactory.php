@@ -63,6 +63,36 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user is a branch employee.
+     */
+    public function employee(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Employee,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is a courier.
+     */
+    public function courier(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Courier,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is a driver.
+     */
+    public function driver(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Driver,
+        ]);
+    }
+
+    /**
      * Indicate that the user's account is suspended.
      */
     public function suspended(): static

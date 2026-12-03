@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Features\Employees\Presentation\Http\Controllers;
+
+use App\Features\Employees\Application\DTOs\CreateEmployeeDTO;
+use App\Features\Employees\Application\DTOs\UpdateEmployeeDTO;
+use App\Features\Employees\Application\Services\EmployeeService;
+use App\Features\Employees\Presentation\Http\Requests\StoreEmployeeRequest;
+use App\Features\Employees\Presentation\Http\Requests\UpdateEmployeeRequest;
+use App\Features\Employees\Presentation\Http\Resources\EmployeeResource;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+class EmployeeController extends Controller
+{
+    public function __construct(
+        private readonly EmployeeService $employeeService,
+    ) {}
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+        $branchId = $request->integer('branch_id') ?: null;
+
+        return EmployeeResource::collection($this->employeeService->paginate($perPage, $branchId));
+    }
+
+    public function store(StoreEmployeeRequest $request): JsonResponse
+    {
+        $employee = $this->employeeService->create(CreateEmployeeDTO::toDto($request->validated()));
+
+        return response()->json(['employee' => new EmployeeResource($employee)], 201);
+    }
+
+    public function show(int $employee): JsonResponse
+    {
+        $entity = $this->employeeService->find($employee);
+
+        if ($entity === null) {
+            abort(404);
+        }
+
+        return response()->json(['employee' => new EmployeeResource($entity)]);
+    }
+
+    public function update(UpdateEmployeeRequest $request, int $employee): JsonResponse
+    {
+        $entity = $this->employeeService->find($employee);
+
+        if ($entity === null) {
+            abort(404);
+        }
+
+        $updated = $this->employeeService->update($employee, UpdateEmployeeDTO::toDto($request->validated()));
+
+        return response()->json(['employee' => new EmployeeResource($updated)]);
+    }
+
+    public function destroy(int $employee): JsonResponse
+    {
+        $entity = $this->employeeService->find($employee);
+
+        if ($entity === null) {
+            abort(404);
+        }
+
+        $this->employeeService->delete($employee);
+
+        return response()->json(['message' => 'Employee deleted.']);
+    }
+}

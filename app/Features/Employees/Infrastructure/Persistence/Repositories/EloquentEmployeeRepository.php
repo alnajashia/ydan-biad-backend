@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Features\Employees\Infrastructure\Persistence\Repositories;
+
+use App\Features\Employees\Domain\Entities\EmployeeEntity;
+use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
+use App\Features\Employees\Infrastructure\Persistence\Mappers\EmployeeMapper;
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+class EloquentEmployeeRepository implements EmployeeRepositoryInterface
+{
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data): EmployeeEntity
+    {
+        $model = Employee::create($data);
+
+        return EmployeeMapper::toEntity($model);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(int $employeeId, array $data): EmployeeEntity
+    {
+        $model = Employee::query()->findOrFail($employeeId);
+        $model->update($data);
+        $model->refresh();
+
+        return EmployeeMapper::toEntity($model);
+    }
+
+    public function delete(int $employeeId): bool
+    {
+        $model = Employee::query()->find($employeeId);
+
+        if ($model === null) {
+            return false;
+        }
+
+        return (bool) $model->delete();
+    }
+
+    public function findById(int $id): ?EmployeeEntity
+    {
+        $model = Employee::query()->find($id);
+
+        return $model !== null ? EmployeeMapper::toEntity($model) : null;
+    }
+
+    public function findByUserId(int $userId): ?EmployeeEntity
+    {
+        $model = Employee::query()->where('user_id', $userId)->first();
+
+        return $model !== null ? EmployeeMapper::toEntity($model) : null;
+    }
+
+    /**
+     * @return LengthAwarePaginator<int, EmployeeEntity>
+     */
+    public function paginate(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
+    {
+        $query = Employee::query()->latest();
+
+        if ($branchId !== null) {
+            $query->where('branch_id', $branchId);
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        $paginator->setCollection(
+            $paginator->getCollection()->map(
+                fn (Employee $model): EmployeeEntity => EmployeeMapper::toEntity($model),
+            ),
+        );
+
+        return $paginator;
+    }
+
+    /**
+     * @return list<EmployeeEntity>
+     */
+    public function listByBranch(int $branchId): array
+    {
+        return Employee::query()
+            ->where('branch_id', $branchId)
+            ->latest()
+            ->get()
+            ->map(fn (Employee $model): EmployeeEntity => EmployeeMapper::toEntity($model))
+            ->all();
+    }
+}

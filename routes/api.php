@@ -8,6 +8,9 @@ use App\Features\Customers\Presentation\Http\Controllers\CustomerOtpController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerProfileController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerReferenceController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerShipmentController;
+use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
+use App\Features\Employees\Presentation\Http\Controllers\EmployeeController;
+use App\Features\Employees\Presentation\Http\Controllers\EmployeeProfileController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
@@ -43,6 +46,22 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::apiResource('users', UserController::class);
             Route::patch('/users/{user}/activate', [UserController::class, 'activate']);
             Route::patch('/users/{user}/suspend', [UserController::class, 'suspend']);
+
+            // Admin employee management (profiles linked 1:1 to employee users)
+            Route::apiResource('employees', EmployeeController::class);
+        });
+
+        // Employee self profile
+        Route::middleware('role:employee')->group(function () {
+            Route::get('/employee/profile', [EmployeeProfileController::class, 'show']);
+        });
+
+        // Shipment custody handovers (branch employee receives at branch / final delivery)
+        Route::middleware('role:employee')->group(function () {
+            Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover']);
+        });
+        Route::middleware('role:courier,employee')->group(function () {
+            Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery']);
         });
 
         // Customer resource CRUD (admin / owner-scoped)
