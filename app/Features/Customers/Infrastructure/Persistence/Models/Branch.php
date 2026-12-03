@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Customers\Domain\Enums\BranchStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +36,7 @@ class Branch extends Model
     protected function casts(): array
     {
         return [
+            'status' => BranchStatus::class,
             'delivery_price' => 'float',
             'latitude' => 'float',
             'longitude' => 'float',
