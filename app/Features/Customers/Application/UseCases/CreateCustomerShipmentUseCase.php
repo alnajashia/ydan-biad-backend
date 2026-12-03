@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
@@ -19,13 +20,31 @@ class CreateCustomerShipmentUseCase
 {
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
+        private readonly ShipmentPricingService $pricing,
     ) {}
 
     public function execute(User $user, CreateShipmentDTO $dto): Shipment
     {
         $customer = $this->customers->findOrCreateForUser($user->id);
 
-        return DB::transaction(function () use ($user, $customer, $dto): Shipment {
+        return $this->executeForCustomer($user, $customer->id, $dto, null);
+    }
+
+    /**
+     * Create a shipment for an explicit customer record. This is the single
+     * creation path for the whole system: the customer app flow above and
+     * the branch-employee flow (a walk-in customer served at the counter)
+     * both end up here, so pricing, the pickup verification code and the
+     * customer notification can never drift apart. The sender user is the
+     * customer's own account — its phone receives the pickup code and its
+     * id receives the notification — while $createdByEmployeeId records
+     * the employee who served the customer, when any.
+     */
+    public function executeForCustomer(User $senderUser, int $customerId, CreateShipmentDTO $dto, ?int $createdByEmployeeId): Shipment
+    {
+        $user = $senderUser;
+
+        return DB::transaction(function () use ($user, $customerId, $dto, $createdByEmployeeId): Shipment {
             $senderBranch = $dto->senderBranchId !== null
                 ? Branch::query()->find($dto->senderBranchId)
                 : null;
@@ -47,13 +66,12 @@ class CreateCustomerShipmentUseCase
                 $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
             }
 
-            $basePrice = $shippingPrice !== null ? (float) $shippingPrice->price : 2500.0;
-            $deliveryFee = $receiverBranch !== null ? (float) $receiverBranch->delivery_price : 0.0;
-            $totalPrice = $basePrice + $deliveryFee + max(0, $totalWeight - 1) * 500;
+            $totalPrice = $this->pricing->calculate($shippingPrice, $receiverBranch, $totalWeight)->total;
 
             $shipment = Shipment::create([
                 'tracking_number' => $this->generateTrackingNumber(),
-                'customer_id' => $customer->id,
+                'customer_id' => $customerId,
+                'created_by_employee_id' => $createdByEmployeeId,
                 'status' => ShipmentStatus::Pending,
                 'recipient_name' => $dto->recipientName,
                 'recipient_phone' => $dto->recipientPhone,

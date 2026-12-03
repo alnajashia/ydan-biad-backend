@@ -98,7 +98,7 @@ class VerifyShipmentCustodyUseCase
                 $actor,
                 $shipment->sender_branch_id ?? $shipment->receiver_branch_id,
             ),
-            VerificationType::DeliveryToRecipient => $actor->role === UserRole::Courier
+            VerificationType::DeliveryToRecipient => $this->isAssignedDeliveryCourier($actor, $shipment)
                 || $this->isEmployeeOfBranch(
                     $actor,
                     $shipment->receiver_branch_id ?? $shipment->sender_branch_id,
@@ -109,6 +109,22 @@ class VerifyShipmentCustodyUseCase
         if (! $authorized) {
             abort(403, 'This action is unauthorized.');
         }
+    }
+
+    /**
+     * Courier authorization for final delivery. While a shipment has no
+     * assigned delivery courier (the pre-Phase-5 flow) any courier may
+     * confirm the delivery; once a delivery courier is assigned, only
+     * that courier can.
+     */
+    private function isAssignedDeliveryCourier(User $actor, Shipment $shipment): bool
+    {
+        if ($actor->role !== UserRole::Courier) {
+            return false;
+        }
+
+        return $shipment->delivery_courier_id === null
+            || $shipment->delivery_courier_id === $actor->id;
     }
 
     private function isEmployeeOfBranch(User $actor, ?int $branchId): bool

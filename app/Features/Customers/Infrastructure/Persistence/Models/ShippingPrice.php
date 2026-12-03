@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['source_city_id', 'destination_city_id', 'price'])]
+#[Fillable(['source_city_id', 'destination_city_id', 'price', 'price_per_kg'])]
 class ShippingPrice extends Model
 {
     public function sourceCity(): BelongsTo
@@ -26,6 +26,7 @@ class ShippingPrice extends Model
     {
         return [
             'price' => 'float',
+            'price_per_kg' => 'float',
         ];
     }
 }
