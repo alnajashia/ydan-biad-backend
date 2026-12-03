@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Features\Trips\Application\Support;
+
+use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
+use App\Features\Users\Domain\Enums\UserRole;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Business rules for the driver/vehicle pairing on a trip: the assigned
+ * user must hold the driver role, and a given vehicle must belong to that
+ * driver.
+ */
+class TripAssignmentValidator
+{
+    public function validateDriverAndVehicle(int $driverUserId, ?int $vehicleId): void
+    {
+        $driver = User::query()->find($driverUserId);
+
+        if ($driver === null || $driver->role !== UserRole::Driver) {
+            throw ValidationException::withMessages([
+                'driver_user_id' => ['The assigned user must hold the driver role.'],
+            ]);
+        }
+
+        if ($vehicleId === null) {
+            return;
+        }
+
+        $vehicle = Vehicle::query()->find($vehicleId);
+
+        if ($vehicle === null) {
+            throw ValidationException::withMessages([
+                'vehicle_id' => ['The selected vehicle is invalid.'],
+            ]);
+        }
+
+        if ($vehicle->user_id !== $driverUserId) {
+            throw ValidationException::withMessages([
+                'vehicle_id' => ['The selected vehicle does not belong to the assigned driver.'],
+            ]);
+        }
+    }
+}
