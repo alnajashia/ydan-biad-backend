@@ -11,6 +11,13 @@ use App\Features\Customers\Presentation\Http\Controllers\CustomerShipmentControl
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeProfileController;
+use App\Features\Fleet\Presentation\Http\Controllers\DriverController;
+use App\Features\Fleet\Presentation\Http\Controllers\DriverVehicleController;
+use App\Features\Fleet\Presentation\Http\Controllers\VehicleController;
+use App\Features\Locations\Presentation\Http\Controllers\BranchController;
+use App\Features\Locations\Presentation\Http\Controllers\CityController;
+use App\Features\Locations\Presentation\Http\Controllers\DistrictController;
+use App\Features\Locations\Presentation\Http\Controllers\ShippingPriceController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
@@ -49,6 +56,21 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Admin employee management (profiles linked 1:1 to employee users)
             Route::apiResource('employees', EmployeeController::class);
+
+            // Admin locations & pricing management (branches, cities, districts, shipping prices)
+            Route::apiResource('branches', BranchController::class);
+            Route::apiResource('cities', CityController::class);
+            Route::apiResource('districts', DistrictController::class);
+            Route::apiResource('prices', ShippingPriceController::class);
+
+            // Admin fleet management (vehicles + driver list)
+            Route::apiResource('vehicles', VehicleController::class);
+            Route::get('/drivers', [DriverController::class, 'index']);
+        });
+
+        // Driver self vehicle(s)
+        Route::middleware('role:driver')->group(function () {
+            Route::get('/driver/vehicle', [DriverVehicleController::class, 'show']);
         });
 
         // Employee self profile
