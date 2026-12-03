@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Features\Customers\Presentation\Http\Controllers;
+
+use App\Features\Customers\Application\UseCases\VerifyShipmentCustodyUseCase;
+use App\Features\Customers\Domain\Enums\VerificationType;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Presentation\Http\Requests\VerifyCustodyCodeRequest;
+use App\Features\Customers\Presentation\Http\Resources\ShipmentResource;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * Custody handovers performed by staff (branch employees / couriers),
+ * as opposed to the customer-owned verify-receipt flow.
+ */
+class ShipmentCustodyController extends Controller
+{
+    public function __construct(
+        private readonly VerifyShipmentCustodyUseCase $verifyCustody,
+    ) {}
+
+    public function verifyBranchHandover(VerifyCustodyCodeRequest $request, int $shipment): JsonResponse
+    {
+        $model = Shipment::query()->find($shipment);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $outcome = $this->verifyCustody->execute(
+            $request->user(),
+            $model,
+            VerificationType::BranchHandover,
+            $request->validated('code'),
+        );
+
+        return response()->json([
+            'message' => 'Branch handover verified successfully.',
+            'delivery_confirmation_code' => $outcome['delivery_confirmation_code'],
+            'shipment' => new ShipmentResource($outcome['shipment']),
+        ]);
+    }
+
+    public function verifyDelivery(VerifyCustodyCodeRequest $request, int $shipment): JsonResponse
+    {
+        $model = Shipment::query()->find($shipment);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $outcome = $this->verifyCustody->execute(
+            $request->user(),
+            $model,
+            VerificationType::DeliveryToRecipient,
+            $request->validated('code'),
+        );
+
+        return response()->json([
+            'message' => 'Delivery to recipient verified successfully.',
+            'shipment' => new ShipmentResource($outcome['shipment']),
+        ]);
+    }
+}
