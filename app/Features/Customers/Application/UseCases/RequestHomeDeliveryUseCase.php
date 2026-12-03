@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Features\Customers\Application\UseCases;
+
+use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Home delivery request: once a shipment has arrived at the destination
+ * branch, its owner can ask for it to be delivered to their door instead
+ * of picking it up at the branch (the designs' «توصيل للمنزل» flow).
+ *
+ * The customer either picks one of their saved addresses («بعنوان
+ * مسجل») or describes a new one («ليس لدي عنوان»: city + district +
+ * free-form details). Either way the chosen address is frozen onto the
+ * shipment as a JSON snapshot, so later edits to the saved address can
+ * never rewrite what the courier was told to deliver to.
+ *
+ * The delivery fee is the receiver branch's delivery_price. That fee is
+ * already part of the shipment's priced total (the pricing formula
+ * always includes the receiver branch delivery fee), so requesting
+ * home delivery never changes total_price — the fee is recorded on
+ * the shipment for transparency.
+ */
+class RequestHomeDeliveryUseCase
+{
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function execute(Shipment $shipment, array $data): Shipment
+    {
+        if ($shipment->status !== ShipmentStatus::ArrivedAtDestinationBranch) {
+            throw ValidationException::withMessages([
+                'shipment' => ['Home delivery can only be requested once the shipment arrives at the destination branch.'],
+            ]);
+        }
+
+        $snapshot = isset($data['address_id'])
+            ? $this->snapshotFromSavedAddress($shipment, (int) $data['address_id'])
+            : $this->snapshotFromFreeForm($data);
+
+        $deliveryFee = $shipment->receiverBranch !== null
+            ? (float) $shipment->receiverBranch->delivery_price
+            : 0.0;
+
+        $shipment->update([
+            'status' => ShipmentStatus::AwaitingDelivery,
+            'delivery_address' => $snapshot,
+            'delivery_fee' => $deliveryFee,
+            'home_delivery_requested_at' => now(),
+        ]);
+
+        $shipment->trackingEvents()->create([
+            'status' => ShipmentStatus::AwaitingDelivery->value,
+            'title' => 'تم طلب التوصيل إلى المنزل',
+            'description' => 'طلب العميل توصيل الشحنة إلى عنوانه وبانتظار خروجها مع المندوب.',
+            'occurred_at' => now(),
+        ]);
+
+        return $shipment->fresh(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshotFromSavedAddress(Shipment $shipment, int $addressId): array
+    {
+        $address = CustomerAddress::query()
+            ->where('id', $addressId)
+            ->where('customer_id', $shipment->customer_id)
+            ->first();
+
+        if ($address === null) {
+            throw ValidationException::withMessages([
+                'address_id' => ['The selected address does not belong to this customer.'],
+            ]);
+        }
+
+        return [
+            'source' => 'saved',
+            'address_id' => $address->id,
+            'label' => $address->label,
+            'city' => $address->city,
+            'district' => $address->district,
+            'address_details' => $address->address_line,
+            'latitude' => $address->latitude,
+            'longitude' => $address->longitude,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function snapshotFromFreeForm(array $data): array
+    {
+        $city = City::query()->find((int) $data['city_id']);
+        $district = District::query()->find((int) $data['district_id']);
+
+        if ($city === null || $district === null || $district->city_id !== $city->id) {
+            throw ValidationException::withMessages([
+                'district_id' => ['The selected district does not belong to the selected city.'],
+            ]);
+        }
+
+        return [
+            'source' => 'custom',
+            'address_id' => null,
+            'city_id' => $city->id,
+            'district_id' => $district->id,
+            'city' => $city->name_ar,
+            'district' => $district->name_ar,
+            'address_details' => $data['address_details'],
+            'latitude' => isset($data['latitude']) ? (float) $data['latitude'] : null,
+            'longitude' => isset($data['longitude']) ? (float) $data['longitude'] : null,
+        ];
+    }
+}
