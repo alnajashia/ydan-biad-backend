@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Features\Customers\Presentation\Http\Resources;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ShipmentResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'tracking_number' => $this->tracking_number,
+            'status' => $this->status?->value ?? $this->status,
+            'recipient_name' => $this->recipient_name,
+            'recipient_phone' => $this->recipient_phone,
+            'recipient_alt_phone' => $this->recipient_alt_phone,
+            'sender_branch' => $this->whenLoaded('senderBranch', fn () => [
+                'id' => $this->senderBranch->id,
+                'name' => $this->senderBranch->name,
+            ]),
+            'receiver_branch' => $this->whenLoaded('receiverBranch', fn () => [
+                'id' => $this->receiverBranch->id,
+                'name' => $this->receiverBranch->name,
+            ]),
+            'pickup_branch_name' => $this->pickup_branch_name,
+            'pickup_method' => $this->pickup_method?->value ?? $this->pickup_method,
+            'pickup_person' => $this->pickup_person,
+            'pickup_address' => $this->pickup_address,
+            'pickup_area_name' => $this->pickup_area_name,
+            'pickup_latitude' => $this->pickup_latitude,
+            'pickup_longitude' => $this->pickup_longitude,
+            'notes' => $this->notes,
+            'total_weight' => (float) $this->total_weight,
+            'total_price' => (float) $this->total_price,
+            'parcels_count' => $this->whenLoaded('parcels', fn () => $this->parcels->count(), $this->parcels_count ?? 0),
+            'is_favorite' => (bool) $this->is_favorite,
+            'expected_delivery_at' => $this->expected_delivery_at?->toAtomString(),
+            'schedule' => $this->whenLoaded('schedule', fn () => $this->schedule ? [
+                'schedule_type' => $this->schedule->schedule_type,
+                'scheduled_date' => $this->schedule->scheduled_date?->format('Y-m-d'),
+                'time_slot' => $this->schedule->time_slot?->value ?? $this->schedule->time_slot,
+                'notes' => $this->schedule->notes,
+            ] : null),
+            'parcels' => ParcelResource::collection($this->whenLoaded('parcels')),
+            'tracking_events' => ShipmentTrackingEventResource::collection($this->whenLoaded('trackingEvents')),
+            'created_at' => $this->created_at?->toAtomString(),
+            'updated_at' => $this->updated_at?->toAtomString(),
+        ];
+    }
+}

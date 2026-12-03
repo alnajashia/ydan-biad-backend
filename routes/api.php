@@ -1,16 +1,32 @@
 <?php
 
+use App\Features\Customers\Presentation\Http\Controllers\CustomerAddressController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerController;
-use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerDashboardController;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerNotificationController;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerOtpController;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerProfileController;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerReferenceController;
+use App\Features\Customers\Presentation\Http\Controllers\CustomerShipmentController;
+use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+// Public auth endpoints (Sanctum + rotating refresh tokens)
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:5,1');
+
+// Public reference data for registration & guest browsing (cities, branches, prices, parcel types)
+Route::prefix('customer/reference')->group(function () {
+    Route::get('/cities', [CustomerReferenceController::class, 'cities']);
+    Route::get('/branches', [CustomerReferenceController::class, 'branches']);
+    Route::get('/prices', [CustomerReferenceController::class, 'prices']);
+    Route::get('/parcel-types', [CustomerReferenceController::class, 'parcelTypes']);
+});
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -18,14 +34,52 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('account.active')->group(function () {
         Route::get('/user', function (Request $request) {
-            return new UserResource(UserEntity::fromModel($request->user()->load('customer')));
+            return new UserResource(UserMapper::toEntity($request->user()->load('customer')));
         });
         Route::get('/me', [AuthController::class, 'me']);
+
+        // Admin user management
         Route::middleware('role:admin')->group(function () {
             Route::apiResource('users', UserController::class);
             Route::patch('/users/{user}/activate', [UserController::class, 'activate']);
             Route::patch('/users/{user}/suspend', [UserController::class, 'suspend']);
         });
+
+        // Customer resource CRUD (admin / owner-scoped)
         Route::apiResource('customers', CustomerController::class);
+
+        // Customer mobile app feature endpoints
+        Route::prefix('customer')->group(function () {
+            // Home dashboard (stats + latest shipments + unread count)
+            Route::get('/dashboard', CustomerDashboardController::class);
+
+            // Profile & address update
+            Route::get('/profile', [CustomerProfileController::class, 'show']);
+            Route::put('/profile', [CustomerProfileController::class, 'update']);
+            Route::patch('/profile', [CustomerProfileController::class, 'update']);
+
+            // Phone OTP verification
+            Route::post('/phone/send-otp', [CustomerOtpController::class, 'send'])->middleware('throttle:5,1');
+            Route::post('/phone/verify-otp', [CustomerOtpController::class, 'verify'])->middleware('throttle:10,1');
+
+            // Saved addresses
+            Route::get('/addresses', [CustomerAddressController::class, 'index']);
+            Route::post('/addresses', [CustomerAddressController::class, 'store']);
+            Route::put('/addresses/{address}', [CustomerAddressController::class, 'update']);
+            Route::delete('/addresses/{address}', [CustomerAddressController::class, 'destroy']);
+
+            // Shipments lifecycle (create wizard, history/search/filter, track, favorite, verify receipt)
+            Route::get('/shipments', [CustomerShipmentController::class, 'index']);
+            Route::post('/shipments', [CustomerShipmentController::class, 'store']);
+            Route::get('/shipments/track/{trackingNumber}', [CustomerShipmentController::class, 'track']);
+            Route::get('/shipments/{shipment}', [CustomerShipmentController::class, 'show']);
+            Route::post('/shipments/{shipment}/favorite', [CustomerShipmentController::class, 'toggleFavorite']);
+            Route::post('/shipments/{shipment}/verify-receipt', [CustomerShipmentController::class, 'verifyReceipt']);
+
+            // Notifications
+            Route::get('/notifications', [CustomerNotificationController::class, 'index']);
+            Route::patch('/notifications/{notification}/read', [CustomerNotificationController::class, 'markRead']);
+            Route::post('/notifications/read-all', [CustomerNotificationController::class, 'markAllRead']);
+        });
     });
 });

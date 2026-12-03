@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Features\Customers\Presentation\Http\Controllers;
+
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
+use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+
+class CustomerReferenceController extends Controller
+{
+    public function cities(): JsonResponse
+    {
+        $cities = City::query()
+            ->with(['districts' => fn ($q) => $q->orderBy('name_ar')])
+            ->orderBy('name_ar')
+            ->get();
+
+        return response()->json(['data' => $cities]);
+    }
+
+    public function branches(): JsonResponse
+    {
+        $branches = Branch::query()
+            ->with(['city', 'district'])
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $branches]);
+    }
+
+    public function prices(): JsonResponse
+    {
+        $prices = ShippingPrice::query()
+            ->with(['sourceCity', 'destinationCity'])
+            ->orderBy('source_city_id')
+            ->get();
+
+        return response()->json(['data' => $prices]);
+    }
+
+    public function parcelTypes(): JsonResponse
+    {
+        $types = ParcelTypeModel::query()->orderBy('id')->get();
+
+        return response()->json(['data' => $types]);
+    }
+}

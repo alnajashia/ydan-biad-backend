@@ -20,12 +20,18 @@ final readonly class RegisterUserDTO
         public UploadedFile|string $identityFrontImage,
         public UploadedFile|string $identityBackImage,
         public DateTimeImmutable $identityExpiryDate,
+        public ?string $city = null,
+        public ?string $district = null,
+        public ?string $currentAddress = null,
+        public ?float $latitude = null,
+        public ?float $longitude = null,
     ) {}
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
     public static function toDto(array $data): self
     {
-      
-
         return new self(
             fullName: $data['full_name'],
             phone: PhoneNumber::fromString($data['phone']),
@@ -36,12 +42,14 @@ final readonly class RegisterUserDTO
             identityFrontImage: $data['identity_front_image'],
             identityBackImage: $data['identity_back_image'],
             identityExpiryDate: new DateTimeImmutable($data['identity_expiry_date']),
+            city: $data['city'] ?? null,
+            district: $data['district'] ?? null,
+            currentAddress: $data['current_address'] ?? null,
+            latitude: isset($data['latitude']) ? (float) $data['latitude'] : null,
+            longitude: isset($data['longitude']) ? (float) $data['longitude'] : null,
         );
     }
 
-    /**
-     * Return a copy with the uploaded images replaced by their stored paths.
-     */
     public function withStoredImages(string $frontImage, string $backImage): self
     {
         return new self(
@@ -54,6 +62,11 @@ final readonly class RegisterUserDTO
             identityFrontImage: $frontImage,
             identityBackImage: $backImage,
             identityExpiryDate: $this->identityExpiryDate,
+            city: $this->city,
+            district: $this->district,
+            currentAddress: $this->currentAddress,
+            latitude: $this->latitude,
+            longitude: $this->longitude,
         );
     }
 
@@ -73,5 +86,20 @@ final readonly class RegisterUserDTO
             'identity_back_image' => $this->identityBackImage,
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toCustomerPersistenceArray(int $userId): array
+    {
+        return array_filter([
+            'user_id' => $userId,
+            'city' => $this->city,
+            'district' => $this->district,
+            'current_address' => $this->currentAddress,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+        ], static fn (mixed $v): bool => $v !== null);
     }
 }

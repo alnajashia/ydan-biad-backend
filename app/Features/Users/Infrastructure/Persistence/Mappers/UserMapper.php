@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Infrastructure\Persistence\Mappers;
 
+use App\Features\Customers\Infrastructure\Persistence\Mappers\CustomerMapper;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -23,6 +24,11 @@ final class UserMapper
             identityExpiryDate: $user->identity_expiry_date->toDateTimeImmutable(),
             accountVerifiedAt: $user->account_verified_at?->toDateTimeImmutable(),
             role: $user->role,
+            customer: $user->relationLoaded('customer') && $user->customer !== null
+                ? CustomerMapper::toEntity($user->customer)
+                : null,
+            createdAt: $user->created_at?->toDateTimeImmutable(),
+            updatedAt: $user->updated_at?->toDateTimeImmutable(),
         );
     }
 }

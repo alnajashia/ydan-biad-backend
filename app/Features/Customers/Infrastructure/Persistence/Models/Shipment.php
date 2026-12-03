@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Features\Customers\Infrastructure\Persistence\Models;
+
+use App\Features\Customers\Domain\Enums\PickupMethod;
+use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+#[Fillable([
+    'tracking_number',
+    'customer_id',
+    'status',
+    'recipient_name',
+    'recipient_phone',
+    'recipient_alt_phone',
+    'sender_branch_id',
+    'receiver_branch_id',
+    'pickup_branch_name',
+    'pickup_method',
+    'pickup_person',
+    'pickup_address',
+    'pickup_area_name',
+    'pickup_latitude',
+    'pickup_longitude',
+    'notes',
+    'price_id',
+    'trip_id',
+    'total_weight',
+    'total_price',
+    'is_favorite',
+    'expected_delivery_at',
+])]
+class Shipment extends Model
+{
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function senderBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'sender_branch_id');
+    }
+
+    public function receiverBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'receiver_branch_id');
+    }
+
+    public function shippingPrice(): BelongsTo
+    {
+        return $this->belongsTo(ShippingPrice::class, 'price_id');
+    }
+
+    public function parcels(): HasMany
+    {
+        return $this->hasMany(Parcel::class);
+    }
+
+    public function schedule(): HasOne
+    {
+        return $this->hasOne(ShipmentSchedule::class)->latestOfMany();
+    }
+
+    public function trackingEvents(): HasMany
+    {
+        return $this->hasMany(ShipmentTrackingEvent::class)->orderBy('occurred_at');
+    }
+
+    public function verifications(): HasMany
+    {
+        return $this->hasMany(ShipmentVerification::class);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => ShipmentStatus::class,
+            'pickup_method' => PickupMethod::class,
+            'pickup_latitude' => 'float',
+            'pickup_longitude' => 'float',
+            'total_weight' => 'float',
+            'total_price' => 'float',
+            'is_favorite' => 'boolean',
+            'expected_delivery_at' => 'datetime',
+        ];
+    }
+}
