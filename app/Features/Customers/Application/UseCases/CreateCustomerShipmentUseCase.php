@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
@@ -19,6 +20,7 @@ class CreateCustomerShipmentUseCase
 {
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
+        private readonly ShipmentPricingService $pricing,
     ) {}
 
     public function execute(User $user, CreateShipmentDTO $dto): Shipment
@@ -47,9 +49,7 @@ class CreateCustomerShipmentUseCase
                 $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
             }
 
-            $basePrice = $shippingPrice !== null ? (float) $shippingPrice->price : 2500.0;
-            $deliveryFee = $receiverBranch !== null ? (float) $receiverBranch->delivery_price : 0.0;
-            $totalPrice = $basePrice + $deliveryFee + max(0, $totalWeight - 1) * 500;
+            $totalPrice = $this->pricing->calculate($shippingPrice, $receiverBranch, $totalWeight)->total;
 
             $shipment = Shipment::create([
                 'tracking_number' => $this->generateTrackingNumber(),
