@@ -1,5 +1,11 @@
 <?php
 
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +50,66 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/*
+|--------------------------------------------------------------------------
+| Trips Feature Helpers
+|--------------------------------------------------------------------------
+|
+| Shared builders for the trips feature tests (branches, branch employees
+| and shipments in a given state), used by TripsTest and TripLifecycleTest.
+|
+*/
+
+function tripsMakeBranch(string $cityAr, string $cityEn, string $name): Branch
 {
-    // ..
+    $city = City::query()
+        ->firstOrCreate(['name_ar' => $cityAr], ['name_en' => $cityEn]);
+
+    return Branch::query()->firstOrCreate(
+        ['name' => $name],
+        ['status' => 'active', 'delivery_price' => 0, 'city_id' => $city->id],
+    );
+}
+
+function tripsSourceBranch(): Branch
+{
+    return tripsMakeBranch('صنعاء', 'Sanaa', 'فرع المصدر للرحلات');
+}
+
+function tripsDestinationBranch(): Branch
+{
+    return tripsMakeBranch('عدن', 'Aden', 'فرع الوجهة للرحلات');
+}
+
+function tripsThirdBranch(): Branch
+{
+    return tripsMakeBranch('تعز', 'Taiz', 'فرع ثالث للرحلات');
+}
+
+function tripsEmployeeFor(Branch $branch): User
+{
+    $user = User::factory()->employee()->create();
+    Employee::factory()
+        ->create(['user_id' => $user->id, 'branch_id' => $branch->id]);
+
+    return $user;
+}
+
+function tripsShipment(
+    Branch $source,
+    Branch $destination,
+    string $status = 'at_branch',
+    float $weight = 2.0,
+): Shipment {
+    return Shipment::query()->create([
+        'tracking_number' => 'YD-TRIP-'.strtoupper(uniqid()),
+        'customer_id' => Customer::factory()->create()->id,
+        'status' => $status,
+        'recipient_name' => 'مستلم تجريبي',
+        'recipient_phone' => '777000111',
+        'sender_branch_id' => $source->id,
+        'receiver_branch_id' => $destination->id,
+        'total_weight' => $weight,
+        'total_price' => 1500,
+    ]);
 }
