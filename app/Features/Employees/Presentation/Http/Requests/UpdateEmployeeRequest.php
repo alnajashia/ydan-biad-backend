@@ -2,10 +2,8 @@
 
 namespace App\Features\Employees\Presentation\Http\Requests;
 
-use App\Features\Employees\Domain\Enums\EmployeeJobTitle;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 
 class UpdateEmployeeRequest extends FormRequest
 {
@@ -23,7 +21,7 @@ class UpdateEmployeeRequest extends FormRequest
 
         return [
             'branch_id' => ['sometimes', 'integer', Rule::exists('branches', 'id')],
-            'job_title' => ['sometimes', new Enum(EmployeeJobTitle::class)],
+            'job_id' => ['sometimes', 'integer', Rule::exists('jobs', 'id')],
             'employee_number' => [
                 'sometimes',
                 'nullable',

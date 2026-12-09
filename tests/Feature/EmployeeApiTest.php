@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Database\Seeders\CustomerReferenceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +14,7 @@ beforeEach(function () {
     $this->seed(CustomerReferenceSeeder::class);
     $this->taizBranch = Branch::query()->where('name', 'فرع تعز - المدينة')->firstOrFail();
     $this->sanaaBranch = Branch::query()->where('name', 'فرع صنعاء - حدة')->firstOrFail();
+    $this->receptionistJob = Job::query()->where('name', 'موظف استقبال')->firstOrFail();
 });
 
 test('an admin can create an employee profile linked to an employee user', function () {
@@ -22,18 +24,20 @@ test('an admin can create an employee profile linked to an employee user', funct
     $this->postJson('/api/employees', [
         'user_id' => $employeeUser->id,
         'branch_id' => $this->taizBranch->id,
-        'job_title' => 'receptionist',
+        'job_id' => $this->receptionistJob->id,
         'employee_number' => 'EMP-1001',
     ])->assertCreated()
         ->assertJsonPath('employee.user_id', $employeeUser->id)
         ->assertJsonPath('employee.branch_id', $this->taizBranch->id)
-        ->assertJsonPath('employee.job_title', 'receptionist')
+        ->assertJsonPath('employee.job_id', $this->receptionistJob->id)
+        ->assertJsonPath('employee.job.id', $this->receptionistJob->id)
+        ->assertJsonPath('employee.job.name', 'موظف استقبال')
         ->assertJsonPath('employee.employee_number', 'EMP-1001');
 
     $this->assertDatabaseHas('employees', [
         'user_id' => $employeeUser->id,
         'branch_id' => $this->taizBranch->id,
-        'job_title' => 'receptionist',
+        'job_id' => $this->receptionistJob->id,
     ]);
 });
 
@@ -44,19 +48,19 @@ test('an employee profile is unique per user', function () {
     $this->postJson('/api/employees', [
         'user_id' => $employee->user_id,
         'branch_id' => $this->taizBranch->id,
-        'job_title' => 'warehouse_keeper',
+        'job_id' => $this->receptionistJob->id,
     ])->assertUnprocessable()->assertJsonValidationErrors('user_id');
 });
 
-test('creating an employee profile validates branch and job title', function () {
+test('creating an employee profile validates branch and job', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
     $employeeUser = User::factory()->employee()->create();
 
     $this->postJson('/api/employees', [
         'user_id' => $employeeUser->id,
         'branch_id' => 99999,
-        'job_title' => 'manager',
-    ])->assertUnprocessable()->assertJsonValidationErrors(['branch_id', 'job_title']);
+        'job_id' => 99999,
+    ])->assertUnprocessable()->assertJsonValidationErrors(['branch_id', 'job_id']);
 });
 
 test('a non-admin cannot manage employee profiles', function () {
@@ -66,7 +70,7 @@ test('a non-admin cannot manage employee profiles', function () {
     $this->postJson('/api/employees', [
         'user_id' => $employeeUser->id,
         'branch_id' => $this->taizBranch->id,
-        'job_title' => 'receptionist',
+        'job_id' => $this->receptionistJob->id,
     ])->assertForbidden();
 
     $this->getJson('/api/employees')->assertForbidden();
@@ -92,13 +96,16 @@ test('an admin can list employees and filter by branch', function () {
 test('an admin can update and delete an employee profile', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
     $employee = Employee::factory()->create(['branch_id' => $this->taizBranch->id]);
+    $supervisorJob = Job::query()->where('name', 'مشرف فرع')->firstOrFail();
 
     $this->putJson("/api/employees/{$employee->id}", [
         'branch_id' => $this->sanaaBranch->id,
-        'job_title' => 'branch_supervisor',
+        'job_id' => $supervisorJob->id,
     ])->assertOk()
         ->assertJsonPath('employee.branch_id', $this->sanaaBranch->id)
-        ->assertJsonPath('employee.job_title', 'branch_supervisor');
+        ->assertJsonPath('employee.job_id', $supervisorJob->id)
+        ->assertJsonPath('employee.job.id', $supervisorJob->id)
+        ->assertJsonPath('employee.job.name', 'مشرف فرع');
 
     $this->deleteJson("/api/employees/{$employee->id}")->assertOk();
     $this->assertDatabaseMissing('employees', ['id' => $employee->id]);
@@ -112,7 +119,9 @@ test('an employee can read their own profile', function () {
         ->assertOk()
         ->assertJsonPath('employee.id', $employee->id)
         ->assertJsonPath('employee.user_id', $employee->user_id)
-        ->assertJsonPath('employee.branch_id', $this->taizBranch->id);
+        ->assertJsonPath('employee.branch_id', $this->taizBranch->id)
+        ->assertJsonPath('employee.job_id', $employee->job_id)
+        ->assertJsonPath('employee.job.name', $employee->job->name);
 });
 
 test('an employee without a profile gets a 404 on self read', function () {
