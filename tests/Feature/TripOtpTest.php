@@ -57,7 +57,12 @@ test('departing a trip generates one OTP and notifies the driver with it', funct
     expect($otpCode)->toBeString()->toHaveLength(6);
     expect(Trip::query()->findOrFail($trip['id'])->otp_code)->toBe($otpCode);
 
-    $notification = CustomerNotification::query()->where('user_id', $driver->id)->firstOrFail();
+    // The driver now gets two notifications: one at creation ("لديك رحلة
+    // توصيل جديدة") and one at depart carrying the OTP.
+    $notification = CustomerNotification::query()
+        ->where('user_id', $driver->id)
+        ->where('title', 'like', 'بدأت الرحلة%')
+        ->firstOrFail();
     expect($notification->body)->toContain($otpCode);
 
     // The OTP is never part of the general trip resource.

@@ -10,7 +10,6 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
-
 function keeperAccessKeeperFor(Branch $branch): User
 {
     $user = User::factory()->create(['role' => UserRole::WarehouseKeeper]);
@@ -134,10 +133,11 @@ test('a keeper lists only the trips touching their own branch', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     $third = tripsThirdBranch();
+    $fourth = tripsMakeBranch('إب', 'Ibb', 'فرع رابع للرحلات');
     $driver = User::factory()->driver()->create();
 
     [$ownTrip] = keeperAccessTrip($source, $destination, $driver);
-    [$otherTrip] = keeperAccessTrip($third, $destination, $driver);
+    [$otherTrip] = keeperAccessTrip($third, $fourth, $driver);
 
     $keeper = keeperAccessKeeperFor($destination);
 
