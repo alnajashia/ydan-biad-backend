@@ -150,13 +150,6 @@ test('the employee detail shows parcels, customer and verification states withou
         'expires_at' => now()->addDays(3),
     ]);
     $shipment->verifications()->create([
-        'verification_type' => VerificationType::BranchHandover,
-        'code' => '776655',
-        'recipient_phone' => '777000111',
-        'expires_at' => now()->addDays(3),
-        'verified_at' => now(),
-    ]);
-    $shipment->verifications()->create([
         'verification_type' => VerificationType::DeliveryToRecipient,
         'code' => '554433',
         'recipient_phone' => '777000111',
@@ -170,17 +163,15 @@ test('the employee detail shows parcels, customer and verification states withou
         ->assertJsonPath('shipment.id', $shipment->id)
         ->assertJsonPath('shipment.customer.phone', '777555444')
         ->assertJsonPath('shipment.parcels.0.description', 'ملفات جامعية')
-        ->assertJsonCount(3, 'shipment.verifications')
+        ->assertJsonCount(2, 'shipment.verifications')
         ->assertJsonPath('shipment.verifications.0.type', 'pickup_from_customer')
         ->assertJsonPath('shipment.verifications.0.verified', false)
         ->assertJsonPath('shipment.verifications.0.expired', false)
-        ->assertJsonPath('shipment.verifications.1.type', 'branch_handover')
-        ->assertJsonPath('shipment.verifications.1.verified', true)
-        ->assertJsonPath('shipment.verifications.2.type', 'delivery_to_recipient')
-        ->assertJsonPath('shipment.verifications.2.expired', true);
+        ->assertJsonPath('shipment.verifications.1.type', 'delivery_to_recipient')
+        ->assertJsonPath('shipment.verifications.1.expired', true);
 
     // The raw codes of any party must never leak into the response.
-    foreach (['998877', '776655', '554433'] as $code) {
+    foreach (['998877', '554433'] as $code) {
         expect($response->getContent())->not->toContain($code);
     }
 });
@@ -191,7 +182,7 @@ test('the employee detail shows parcels, customer and verification states withou
 |--------------------------------------------------------------------------
 */
 
-test('an employee transfers a held shipment into the warehouse', function () {
+test('an employee initiates a warehouse transfer and the shipment waits at the branch', function () {
     $source = tripsSourceBranch();
     $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_branch');
 
@@ -199,11 +190,14 @@ test('an employee transfers a held shipment into the warehouse', function () {
 
     $this->postJson("/api/employee/shipments/{$shipment->id}/transfer-to-warehouse")
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'in_warehouse');
+        ->assertJsonPath('shipment.status', 'at_branch')
+        ->assertJsonPath('shipment.warehouse_state', 'not_transferred')
+        ->assertJsonPath('warehouse_transfer.status', 'pending');
 
     $shipment->refresh();
-    expect($shipment->status->value)->toBe('in_warehouse')
-        ->and($shipment->trackingEvents()->where('status', 'in_warehouse')->exists())->toBeTrue();
+    expect($shipment->status->value)->toBe('at_branch')
+        ->and($shipment->warehouse_state->value)->toBe('not_transferred')
+        ->and($shipment->trackingEvents()->where('status', 'in_warehouse')->exists())->toBeFalse();
 });
 
 test('an employee cannot transfer a shipment held at another branch', function () {

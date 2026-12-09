@@ -34,6 +34,8 @@ final class TripMapper
             vehicleId: $trip->vehicle_id,
             departedAt: $trip->departed_at?->toDateTimeImmutable(),
             arrivedAt: $trip->arrived_at?->toDateTimeImmutable(),
+            otpHandedOverAt: $trip->otp_handed_over_at?->toDateTimeImmutable(),
+            otpReceivedAt: $trip->otp_received_at?->toDateTimeImmutable(),
             notes: $trip->notes,
             shipmentsCount: (int) ($trip->shipments_count ?? ($shipments !== null ? count($shipments) : $trip->shipments()->count())),
             totalWeight: (float) ($trip->shipments_sum_total_weight ?? ($shipments !== null

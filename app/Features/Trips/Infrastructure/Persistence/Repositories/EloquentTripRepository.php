@@ -64,6 +64,19 @@ class EloquentTripRepository implements TripRepositoryInterface
         return $model !== null ? TripMapper::toEntity($model) : null;
     }
 
+    public function findByIdForBranch(int $id, int $branchId): ?TripEntity
+    {
+        $model = $this->withAggregates(Trip::query())
+            ->with('shipments')
+            ->where(function ($query) use ($branchId): void {
+                $query->where('source_branch_id', $branchId)
+                    ->orWhere('destination_branch_id', $branchId);
+            })
+            ->find($id);
+
+        return $model !== null ? TripMapper::toEntity($model) : null;
+    }
+
     /**
      * @param  array{status?: TripStatus|null, source_branch_id?: int|null, destination_branch_id?: int|null, driver_user_id?: int|null}  $filters
      * @return LengthAwarePaginator<int, TripEntity>
@@ -92,6 +105,21 @@ class EloquentTripRepository implements TripRepositoryInterface
     {
         $query = $this->withAggregates(Trip::query()->latest())
             ->where('driver_user_id', $driverUserId);
+
+        if ($status !== null) {
+            $query->where('status', $status->value);
+        }
+
+        return $this->mapPaginator($query->paginate($perPage));
+    }
+
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    {
+        $query = $this->withAggregates(Trip::query()->latest())
+            ->where(function ($query) use ($branchId): void {
+                $query->where('source_branch_id', $branchId)
+                    ->orWhere('destination_branch_id', $branchId);
+            });
 
         if ($status !== null) {
             $query->where('status', $status->value);

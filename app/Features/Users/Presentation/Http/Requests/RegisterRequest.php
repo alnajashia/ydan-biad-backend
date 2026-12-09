@@ -39,6 +39,17 @@ class RegisterRequest extends FormRequest
             'identity_front_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
             'identity_back_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
             'identity_expiry_date' => ['required', 'date'],
+            // Phone verification token from POST /auth/phone/verify — the
+            // phone must have been verified before registering.
+            'phone_verification_token' => ['required', 'string', 'max:255'],
+            // Normalized address: city/district by id (the district must
+            // belong to the city) + the residence address text, stored as
+            // the customer's current_address.
+            'city_id' => ['nullable', 'integer', 'exists:cities,id', 'required_with:district_id'],
+            'district_id' => ['nullable', 'integer', Rule::exists('districts', 'id')->where(
+                fn ($query) => $query->where('city_id', $this->input('city_id')),
+            )],
+            'residence_address' => ['nullable', 'string', 'max:1000'],
             // Optional customer address fields from Flutter AddressScreen
             'city' => ['nullable', 'string', 'max:255'],
             'district' => ['nullable', 'string', 'max:255'],

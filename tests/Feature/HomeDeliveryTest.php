@@ -359,8 +359,8 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
     ])->assertOk();
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk();
-    $this->postJson("/api/trips/{$trip['id']}/arrive")->assertOk();
+    $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk();
 
     expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
 

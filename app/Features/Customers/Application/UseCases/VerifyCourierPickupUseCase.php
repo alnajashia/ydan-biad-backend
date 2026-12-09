@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -15,10 +16,11 @@ use Illuminate\Validation\ValidationException;
  * confirms the hand-over with the sender's pickup_from_customer code (the
  * code the sender received when the shipment was created).
  *
- * Mirrors VerifyShipmentReceiptUseCase (the customer-owned variant): the
- * code is marked verified, the shipment moves to in_transit towards the
- * branch, and the branch_handover code the branch employee will check is
- * generated and returned.
+ * ONE CODE END-TO-END: the pickup code is the same code the courier shows
+ * at the branch — no second branch code is generated. It is returned so
+ * the courier app can display it.
+ *
+ * Mirrors VerifyShipmentReceiptUseCase (the customer-owned variant).
  *
  * Shipments not assigned to the acting courier are invisible (404), the
  * same scoping the courier task endpoints use.
@@ -27,6 +29,10 @@ use Illuminate\Validation\ValidationException;
  */
 class VerifyCourierPickupUseCase
 {
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     public function execute(User $courier, Shipment $shipment, string $code): array
     {
         if ($shipment->pickup_courier_id !== $courier->id) {
@@ -52,29 +58,29 @@ class VerifyCourierPickupUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $verification): array {
+        return DB::transaction(function () use ($shipment, $verification, $courier): array {
             $verification->update(['verified_at' => now()]);
 
-            $shipment->update(['status' => ShipmentStatus::InTransit]);
+            $oldStatus = $shipment->status;
+
+            $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::InTransit->value,
+                'status' => ShipmentStatus::WithPickupCourier->value,
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'استلم الموصّل الشحنة من المرسل بعد التحقق من الرمز، وهي في الطريق إلى الفرع.',
                 'occurred_at' => now(),
             ]);
 
-            $branchCode = 'BR-'.str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
-            $shipment->verifications()->create([
-                'verification_type' => VerificationType::BranchHandover,
-                'code' => $branchCode,
-                'recipient_phone' => $shipment->recipient_phone,
-                'expires_at' => now()->addDays(7),
+            $this->activity->log($courier, 'shipment.status_changed', $shipment, [
+                'status' => $oldStatus->value,
+            ], [
+                'status' => ShipmentStatus::WithPickupCourier->value,
             ]);
 
             return [
                 'shipment' => $shipment->fresh(['parcels', 'schedule', 'trackingEvents']),
-                'branch_confirmation_code' => $branchCode,
+                'branch_confirmation_code' => $verification->code,
             ];
         });
     }

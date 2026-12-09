@@ -2,29 +2,35 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Infrastructure\Persistence\Models\WarehouseTransfer;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Warehouse transfer: an employee of the branch currently holding a
- * shipment (status at_branch) moves it into the branch warehouse
- * (status in_warehouse), from where it can be assigned to a trip.
+ * Warehouse transfer, step 1 of 2: an employee of the branch currently
+ * holding a shipment (status at_branch) initiates the transfer to the
+ * branch warehouse. The shipment STAYS at_branch and its warehouse_state
+ * stays not_transferred until the warehouse keeper confirms (step 2).
  *
  * The holding branch follows the same convention as the custody
  * handovers: sender_branch_id, falling back to receiver_branch_id for
  * shipments that only carry one side. An employee of any other branch
- * gets a 403; a shipment in any other state gets a 422.
+ * gets a 403; a shipment in any other state gets a 422; a shipment with
+ * an already-pending transfer gets a 422.
  */
 class TransferShipmentToWarehouseUseCase
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly ActivityLogger $activity,
     ) {}
 
-    public function execute(User $actor, Shipment $shipment): Shipment
+    public function execute(User $actor, Shipment $shipment): WarehouseTransfer
     {
         $employee = $this->employees->findByUserId($actor->id);
 
@@ -44,15 +50,28 @@ class TransferShipmentToWarehouseUseCase
             ]);
         }
 
-        $shipment->update(['status' => ShipmentStatus::InWarehouse]);
+        $pendingExists = WarehouseTransfer::query()
+            ->where('shipment_id', $shipment->id)
+            ->where('status', WarehouseTransferStatus::Pending)
+            ->exists();
 
-        $shipment->trackingEvents()->create([
-            'status' => ShipmentStatus::InWarehouse->value,
-            'title' => 'تم تحويل الشحنة إلى المخزن',
-            'description' => 'تم تحويل الشحنة إلى مخزن الفرع بانتظار إسنادها إلى رحلة.',
-            'occurred_at' => now(),
+        if ($pendingExists) {
+            throw ValidationException::withMessages([
+                'shipment' => ['This shipment already has a pending warehouse transfer.'],
+            ]);
+        }
+
+        $transfer = WarehouseTransfer::query()->create([
+            'shipment_id' => $shipment->id,
+            'initiated_by_employee_id' => $employee->id,
+            'status' => WarehouseTransferStatus::Pending,
         ]);
 
-        return $shipment->fresh(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch']);
+        $this->activity->log($actor, 'warehouse.transfer_initiated', $transfer, [], [
+            'shipment_id' => $shipment->id,
+            'status' => WarehouseTransferStatus::Pending->value,
+        ]);
+
+        return $transfer;
     }
 }

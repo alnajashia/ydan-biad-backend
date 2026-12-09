@@ -23,6 +23,9 @@ class TripResource extends JsonResource
             'status' => $this->status->value,
             'departed_at' => $this->departedAt?->format(DATE_ATOM),
             'arrived_at' => $this->arrivedAt?->format(DATE_ATOM),
+            // Timestamps only — the OTP code itself is never exposed here.
+            'otp_handed_over_at' => $this->otpHandedOverAt?->format(DATE_ATOM),
+            'otp_received_at' => $this->otpReceivedAt?->format(DATE_ATOM),
             'notes' => $this->notes,
             'shipments_count' => $this->shipmentsCount,
             'total_weight' => $this->totalWeight,

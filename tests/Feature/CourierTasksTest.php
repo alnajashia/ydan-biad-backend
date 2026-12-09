@@ -359,7 +359,7 @@ test('non-couriers cannot use the courier task endpoints', function () {
 |--------------------------------------------------------------------------
 */
 
-test('the assigned courier verifies pickup with the sender code and gets the branch code', function () {
+test('the assigned courier verifies pickup with the sender code and the same code is returned for the branch', function () {
     $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch());
     $courier = User::factory()->courier()->create();
     $shipment->update(['pickup_courier_id' => $courier->id, 'pickup_assigned_at' => now()]);
@@ -369,21 +369,19 @@ test('the assigned courier verifies pickup with the sender code and gets the bra
     $response = $this->postJson("/api/courier/tasks/{$shipment->id}/verify-pickup", [
         'code' => '654321',
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'in_transit')
+        ->assertJsonPath('shipment.status', 'with_pickup_courier')
         ->assertJsonStructure(['message', 'branch_confirmation_code', 'shipment']);
 
-    expect($response->json('branch_confirmation_code'))->toStartWith('BR-');
+    // ONE CODE END-TO-END: the returned branch code IS the pickup code.
+    expect($response->json('branch_confirmation_code'))->toBe('654321');
 
     $shipment->refresh();
     expect($shipment->verifications()
         ->where('verification_type', VerificationType::PickupFromCustomer)
         ->whereNotNull('verified_at')
         ->exists())->toBeTrue()
-        ->and($shipment->verifications()
-            ->where('verification_type', VerificationType::BranchHandover)
-            ->where('code', $response->json('branch_confirmation_code'))
-            ->exists())->toBeTrue()
-        ->and($shipment->trackingEvents()->where('status', 'in_transit')->exists())->toBeTrue();
+        ->and($shipment->verifications()->count())->toBe(1)
+        ->and($shipment->trackingEvents()->where('status', 'with_pickup_courier')->exists())->toBeTrue();
 
     // The completed pickup leaves the courier's task list.
     $this->getJson('/api/courier/tasks')
@@ -542,8 +540,8 @@ test('a shipment arriving by trip without a delivery code gets one generated on 
     ])->assertOk();
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk();
-    $this->postJson("/api/trips/{$trip['id']}/arrive")->assertOk()
+    $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk()
         ->assertJsonPath('trip.status', 'completed');
 
     $shipment->refresh();
@@ -573,8 +571,8 @@ test('a shipment arriving by trip keeps its existing delivery code without dupli
     ])->assertOk();
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk();
-    $this->postJson("/api/trips/{$trip['id']}/arrive")->assertOk();
+    $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk();
 
     expect($shipment->verifications()
         ->where('verification_type', VerificationType::DeliveryToRecipient)
@@ -644,7 +642,7 @@ test('the full courier flow: create, assign, pickup, handover, trip, delivery', 
     $branchCode = $this->postJson("/api/courier/tasks/{$shipment->id}/verify-pickup", [
         'code' => $pickupCode,
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'in_transit')
+        ->assertJsonPath('shipment.status', 'with_pickup_courier')
         ->json('branch_confirmation_code');
 
     // 4. The source branch employee verifies the branch handover.
@@ -669,8 +667,8 @@ test('the full courier flow: create, assign, pickup, handover, trip, delivery', 
     ])->assertOk();
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk();
-    $this->postJson("/api/trips/{$trip['id']}/arrive")->assertOk();
+    $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk();
 
     expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
 

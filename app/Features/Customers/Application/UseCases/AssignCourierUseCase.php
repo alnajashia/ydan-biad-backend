@@ -18,9 +18,10 @@ use Illuminate\Validation\ValidationException;
  *  - delivery: once the shipment has reached the destination branch and is
  *    awaiting its final delivery, organized by the receiver branch.
  *
- * Admins assign anywhere; branch employees only for shipments touching
- * their own branch. The assignee must hold the courier role. Reassignment
- * is allowed while the shipment is still in the eligible state.
+ * Admins assign anywhere; branch employees and branch managers only for
+ * shipments touching their own branch. The assignee must hold the courier
+ * role. Reassignment is allowed while the shipment is still in the
+ * eligible state.
  */
 class AssignCourierUseCase
 {
@@ -86,7 +87,7 @@ class AssignCourierUseCase
 
     private function isEmployeeOfBranch(User $actor, ?int $branchId): bool
     {
-        if ($actor->role !== UserRole::Employee) {
+        if (! in_array($actor->role, [UserRole::Employee, UserRole::BranchManager], true)) {
             return false;
         }
 

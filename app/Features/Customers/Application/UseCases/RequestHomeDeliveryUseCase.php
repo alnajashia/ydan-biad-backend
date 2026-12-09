@@ -2,11 +2,13 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,10 +30,14 @@ use Illuminate\Validation\ValidationException;
  */
 class RequestHomeDeliveryUseCase
 {
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
-    public function execute(Shipment $shipment, array $data): Shipment
+    public function execute(Shipment $shipment, array $data, ?User $actor = null): Shipment
     {
         if ($shipment->status !== ShipmentStatus::ArrivedAtDestinationBranch) {
             throw ValidationException::withMessages([
@@ -52,6 +58,13 @@ class RequestHomeDeliveryUseCase
             'delivery_address' => $snapshot,
             'delivery_fee' => $deliveryFee,
             'home_delivery_requested_at' => now(),
+        ]);
+
+        $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+            'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+        ], [
+            'status' => ShipmentStatus::AwaitingDelivery->value,
+            'delivery_fee' => $deliveryFee,
         ]);
 
         $shipment->trackingEvents()->create([

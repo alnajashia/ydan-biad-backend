@@ -3,13 +3,15 @@
 namespace App\Features\Customers\Presentation\Http\Controllers;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\UseCases\BulkTransferShipmentsToWarehouseUseCase;
 use App\Features\Customers\Application\UseCases\CreateEmployeeShipmentUseCase;
-use App\Features\Customers\Application\UseCases\TransferShipmentToWarehouseUseCase;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Presentation\Http\Requests\BulkTransferShipmentsRequest;
 use App\Features\Customers\Presentation\Http\Requests\StoreEmployeeShipmentRequest;
 use App\Features\Customers\Presentation\Http\Resources\EmployeeShipmentResource;
 use App\Features\Customers\Presentation\Http\Resources\ShipmentResource;
+use App\Features\Customers\Presentation\Http\Resources\WarehouseTransferResource;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -30,7 +32,7 @@ class EmployeeShipmentController extends Controller
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
-        private readonly TransferShipmentToWarehouseUseCase $transferToWarehouse,
+        private readonly BulkTransferShipmentsToWarehouseUseCase $transferToWarehouse,
         private readonly CreateEmployeeShipmentUseCase $createShipment,
     ) {}
 
@@ -102,6 +104,11 @@ class EmployeeShipmentController extends Controller
         return response()->json(['shipment' => new EmployeeShipmentResource($model)]);
     }
 
+    /**
+     * Step 1 of 2: initiate the transfer of one held shipment to the
+     * warehouse. The shipment stays at_branch until the warehouse keeper
+     * confirms; the keeper is notified once for this transfer.
+     */
     public function transferToWarehouse(Request $request, int $shipment): JsonResponse
     {
         $model = Shipment::query()->find($shipment);
@@ -110,11 +117,31 @@ class EmployeeShipmentController extends Controller
             abort(404);
         }
 
-        $updated = $this->transferToWarehouse->execute($request->user(), $model);
+        $transfers = $this->transferToWarehouse->execute($request->user(), [$model->id]);
+        $transfer = $transfers[0];
 
         return response()->json([
-            'message' => 'Shipment transferred to the warehouse successfully.',
-            'shipment' => new ShipmentResource($updated),
+            'message' => 'Warehouse transfer initiated. Awaiting keeper confirmation.',
+            'warehouse_transfer' => new WarehouseTransferResource($transfer),
+            'shipment' => new ShipmentResource($transfer->shipment),
+        ]);
+    }
+
+    /**
+     * Step 1 of 2, in bulk: initiate transfers for several held shipments
+     * at once; the keeper receives ONE notification for the whole batch.
+     */
+    public function bulkTransferToWarehouse(BulkTransferShipmentsRequest $request): JsonResponse
+    {
+        $transfers = $this->transferToWarehouse->execute(
+            $request->user(),
+            $request->validated('shipment_ids'),
+        );
+
+        return response()->json([
+            'message' => 'Warehouse transfers initiated. Awaiting keeper confirmation.',
+            'warehouse_transfers' => WarehouseTransferResource::collection($transfers),
+            'count' => count($transfers),
         ]);
     }
 

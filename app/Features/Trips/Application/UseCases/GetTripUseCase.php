@@ -20,4 +20,9 @@ class GetTripUseCase
     {
         return $this->trips->findByIdForDriver($id, $driverUserId);
     }
+
+    public function forBranch(int $id, int $branchId): ?TripEntity
+    {
+        return $this->trips->findByIdForBranch($id, $branchId);
+    }
 }

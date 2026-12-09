@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Domain\Enums\Gender;
@@ -30,12 +31,14 @@ use Laravel\Sanctum\HasApiTokens;
     'identity_expiry_date',
     'account_verified_at',
     'role',
+    'created_by',
+    'updated_by',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasAuditColumns, HasFactory, Notifiable;
 
     /**
      * Create a new factory instance for the model.
