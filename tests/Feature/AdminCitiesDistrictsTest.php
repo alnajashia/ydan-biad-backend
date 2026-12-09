@@ -1,0 +1,110 @@
+<?php
+
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->admin = User::factory()->admin()->create();
+    Sanctum::actingAs($this->admin);
+});
+
+test('an admin can create, list, show, update, and delete a city', function () {
+    $created = $this->postJson('/api/cities', [
+        'name_ar' => 'عدن',
+        'name_en' => 'Aden',
+    ])->assertCreated()
+        ->assertJsonPath('city.name_ar', 'عدن')
+        ->assertJsonPath('city.name_en', 'Aden')
+        ->json('city');
+
+    $this->getJson('/api/cities')->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson("/api/cities/{$created['id']}")->assertOk()->assertJsonPath('city.id', $created['id']);
+
+    $this->patchJson("/api/cities/{$created['id']}", ['name_en' => 'Aden City'])
+        ->assertOk()
+        ->assertJsonPath('city.name_en', 'Aden City');
+
+    $this->deleteJson("/api/cities/{$created['id']}")->assertOk();
+    $this->getJson("/api/cities/{$created['id']}")->assertNotFound();
+});
+
+test('city names must be unique in both languages', function () {
+    City::create(['name_ar' => 'إب', 'name_en' => 'Ibb']);
+
+    $this->postJson('/api/cities', ['name_ar' => 'إب', 'name_en' => 'Other'])
+        ->assertUnprocessable()->assertJsonValidationErrors('name_ar');
+
+    $this->postJson('/api/cities', ['name_ar' => 'أخرى', 'name_en' => 'Ibb'])
+        ->assertUnprocessable()->assertJsonValidationErrors('name_en');
+});
+
+test('a city with districts cannot be deleted', function () {
+    $city = City::create(['name_ar' => 'الحديدة', 'name_en' => 'Hodeidah']);
+    District::create(['city_id' => $city->id, 'name_ar' => 'الحوك']);
+
+    $this->deleteJson("/api/cities/{$city->id}")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('city');
+
+    $this->assertDatabaseHas('cities', ['id' => $city->id]);
+});
+
+test('a city with branches cannot be deleted', function () {
+    $city = City::create(['name_ar' => 'المكلا', 'name_en' => 'Mukalla']);
+    Branch::create(['name' => 'فرع المكلا', 'status' => 'active', 'city_id' => $city->id]);
+
+    $this->deleteJson("/api/cities/{$city->id}")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('city');
+
+    $this->assertDatabaseHas('cities', ['id' => $city->id]);
+});
+
+test('an admin can manage districts within a city', function () {
+    $city = City::create(['name_ar' => 'صنعاء', 'name_en' => 'Sanaa']);
+    $otherCity = City::create(['name_ar' => 'تعز', 'name_en' => 'Taiz']);
+
+    $created = $this->postJson('/api/districts', [
+        'city_id' => $city->id,
+        'name_ar' => 'معين',
+        'name_en' => 'Maeen',
+    ])->assertCreated()
+        ->assertJsonPath('district.city_id', $city->id)
+        ->assertJsonPath('district.name_ar', 'معين')
+        ->json('district');
+
+    // Same Arabic name is allowed in a different city, but not twice in the same city.
+    $this->postJson('/api/districts', [
+        'city_id' => $city->id,
+        'name_ar' => 'معين',
+    ])->assertUnprocessable()->assertJsonValidationErrors('name_ar');
+
+    $this->postJson('/api/districts', [
+        'city_id' => $otherCity->id,
+        'name_ar' => 'معين',
+    ])->assertCreated();
+
+    $this->getJson("/api/districts?city_id={$city->id}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+
+    $this->patchJson("/api/districts/{$created['id']}", ['name_en' => 'Maeen District'])
+        ->assertOk()
+        ->assertJsonPath('district.name_en', 'Maeen District');
+
+    $this->deleteJson("/api/districts/{$created['id']}")->assertOk();
+    $this->getJson("/api/districts/{$created['id']}")->assertNotFound();
+});
+
+test('non-admin users cannot manage cities or districts', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->postJson('/api/cities', ['name_ar' => 'ذمار', 'name_en' => 'Dhamar'])->assertForbidden();
+    $this->postJson('/api/districts', ['city_id' => 1, 'name_ar' => 'جهران'])->assertForbidden();
+});
