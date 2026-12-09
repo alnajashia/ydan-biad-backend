@@ -27,6 +27,7 @@ class CustomerDashboardController extends Controller
 
         $counts = [
             'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
+            'with_pickup_courier' => (clone $baseQuery)->where('status', ShipmentStatus::WithPickupCourier)->count(),
             'at_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtBranch)->count(),
             'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
             'pending' => (clone $baseQuery)->where('status', ShipmentStatus::Pending)->count(),

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'verification_type',
     'code',
     'recipient_phone',
+    'recipient_type',
     'expires_at',
     'verified_at',
 ])]

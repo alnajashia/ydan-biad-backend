@@ -2,8 +2,10 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Domain\Enums\WarehouseState;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'tracking_number',
     'customer_id',
     'status',
+    'warehouse_state',
     'recipient_name',
     'recipient_phone',
     'recipient_alt_phone',
@@ -43,9 +46,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'total_price',
     'is_favorite',
     'expected_delivery_at',
+    'created_by',
+    'updated_by',
 ])]
 class Shipment extends Model
 {
+    use HasAuditColumns;
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
@@ -108,6 +115,7 @@ class Shipment extends Model
     {
         return [
             'status' => ShipmentStatus::class,
+            'warehouse_state' => WarehouseState::class,
             'pickup_method' => PickupMethod::class,
             'pickup_latitude' => 'float',
             'pickup_longitude' => 'float',

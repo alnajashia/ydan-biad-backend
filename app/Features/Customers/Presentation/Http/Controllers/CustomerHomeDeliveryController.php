@@ -31,7 +31,7 @@ class CustomerHomeDeliveryController extends Controller
     {
         $model = $this->findOwnShipment($request->user()->id, $shipment);
 
-        $updated = $this->requestHomeDelivery->execute($model, $request->validated());
+        $updated = $this->requestHomeDelivery->execute($model, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Home delivery requested successfully.',
@@ -43,7 +43,7 @@ class CustomerHomeDeliveryController extends Controller
     {
         $model = $this->findOwnShipment($request->user()->id, $shipment);
 
-        $updated = $this->cancelHomeDelivery->execute($model);
+        $updated = $this->cancelHomeDelivery->execute($model, $request->user());
 
         return response()->json([
             'message' => 'Home delivery request cancelled successfully.',

@@ -5,6 +5,7 @@ namespace App\Features\Customers\Domain\Enums;
 enum ShipmentStatus: string
 {
     case Pending = 'pending';
+    case WithPickupCourier = 'with_pickup_courier';
     case InTransit = 'in_transit';
     case AtBranch = 'at_branch';
     case InWarehouse = 'in_warehouse';
