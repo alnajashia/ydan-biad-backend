@@ -4,6 +4,8 @@ namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +31,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'notes',
     'price_id',
     'trip_id',
+    'pickup_courier_id',
+    'delivery_courier_id',
+    'pickup_assigned_at',
+    'delivery_assigned_at',
+    'created_by_employee_id',
+    'delivery_address',
+    'delivery_fee',
+    'home_delivery_requested_at',
     'total_weight',
     'total_price',
     'is_favorite',
@@ -54,6 +64,21 @@ class Shipment extends Model
     public function shippingPrice(): BelongsTo
     {
         return $this->belongsTo(ShippingPrice::class, 'price_id');
+    }
+
+    public function pickupCourier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pickup_courier_id');
+    }
+
+    public function deliveryCourier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivery_courier_id');
+    }
+
+    public function createdByEmployee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'created_by_employee_id');
     }
 
     public function parcels(): HasMany
@@ -89,6 +114,11 @@ class Shipment extends Model
             'total_weight' => 'float',
             'total_price' => 'float',
             'is_favorite' => 'boolean',
+            'pickup_assigned_at' => 'datetime',
+            'delivery_assigned_at' => 'datetime',
+            'delivery_address' => 'array',
+            'delivery_fee' => 'float',
+            'home_delivery_requested_at' => 'datetime',
             'expected_delivery_at' => 'datetime',
         ];
     }

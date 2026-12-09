@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Features\Trips\Domain\Entities;
+
+use App\Features\Trips\Domain\Enums\TripStatus;
+use DateTimeImmutable;
+
+final readonly class TripEntity
+{
+    /**
+     * @param  list<array{id: int, tracking_number: string, status: string, total_weight: float}>|null  $shipments
+     *                                                                                                              Assigned-shipment summaries when the detail relation was loaded; null when not loaded.
+     */
+    public function __construct(
+        public ?int $id,
+        public string $tripNumber,
+        public int $sourceBranchId,
+        public int $destinationBranchId,
+        public int $driverUserId,
+        public TripStatus $status,
+        public ?int $createdByEmployeeId = null,
+        public ?int $vehicleId = null,
+        public ?DateTimeImmutable $departedAt = null,
+        public ?DateTimeImmutable $arrivedAt = null,
+        public ?string $notes = null,
+        public int $shipmentsCount = 0,
+        public float $totalWeight = 0.0,
+        public ?array $shipments = null,
+        public ?DateTimeImmutable $createdAt = null,
+        public ?DateTimeImmutable $updatedAt = null,
+    ) {}
+}
