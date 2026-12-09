@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -28,6 +29,10 @@ use Illuminate\Validation\ValidationException;
  */
 class VerifyCourierPickupUseCase
 {
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     public function execute(User $courier, Shipment $shipment, string $code): array
     {
         if ($shipment->pickup_courier_id !== $courier->id) {
@@ -53,8 +58,10 @@ class VerifyCourierPickupUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $verification): array {
+        return DB::transaction(function () use ($shipment, $verification, $courier): array {
             $verification->update(['verified_at' => now()]);
+
+            $oldStatus = $shipment->status;
 
             $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
 
@@ -63,6 +70,12 @@ class VerifyCourierPickupUseCase
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'استلم الموصّل الشحنة من المرسل بعد التحقق من الرمز، وهي في الطريق إلى الفرع.',
                 'occurred_at' => now(),
+            ]);
+
+            $this->activity->log($courier, 'shipment.status_changed', $shipment, [
+                'status' => $oldStatus->value,
+            ], [
+                'status' => ShipmentStatus::WithPickupCourier->value,
             ]);
 
             return [

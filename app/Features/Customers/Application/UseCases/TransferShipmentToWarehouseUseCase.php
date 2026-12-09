@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -26,6 +27,7 @@ class TransferShipmentToWarehouseUseCase
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, Shipment $shipment): WarehouseTransfer
@@ -59,10 +61,17 @@ class TransferShipmentToWarehouseUseCase
             ]);
         }
 
-        return WarehouseTransfer::query()->create([
+        $transfer = WarehouseTransfer::query()->create([
             'shipment_id' => $shipment->id,
             'initiated_by_employee_id' => $employee->id,
             'status' => WarehouseTransferStatus::Pending,
         ]);
+
+        $this->activity->log($actor, 'warehouse.transfer_initiated', $transfer, [], [
+            'shipment_id' => $shipment->id,
+            'status' => WarehouseTransferStatus::Pending->value,
+        ]);
+
+        return $transfer;
     }
 }

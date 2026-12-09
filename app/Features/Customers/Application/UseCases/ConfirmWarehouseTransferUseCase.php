@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\WarehouseState;
 use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
@@ -23,6 +24,7 @@ class ConfirmWarehouseTransferUseCase
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, int $transferId): WarehouseTransfer
@@ -61,11 +63,13 @@ class ConfirmWarehouseTransferUseCase
             ]);
         }
 
-        DB::transaction(function () use ($transfer, $shipment, $keeper): void {
+        DB::transaction(function () use ($transfer, $shipment, $keeper, $actor): void {
             $transfer->update([
                 'status' => WarehouseTransferStatus::Confirmed,
                 'confirmed_by_keeper_id' => $keeper->id,
             ]);
+
+            $oldStatus = $shipment->status;
 
             $shipment->update([
                 'status' => ShipmentStatus::InWarehouse,
@@ -77,6 +81,20 @@ class ConfirmWarehouseTransferUseCase
                 'title' => 'تم تحويل الشحنة إلى المخزن',
                 'description' => 'أكّد أمين المخزن استلام الشحنة وتحويلها إلى مخزن الفرع بانتظار إسنادها إلى رحلة.',
                 'occurred_at' => now(),
+            ]);
+
+            $this->activity->log($actor, 'warehouse.transfer_confirmed', $transfer, [
+                'status' => WarehouseTransferStatus::Pending->value,
+            ], [
+                'status' => WarehouseTransferStatus::Confirmed->value,
+                'shipment_id' => $shipment->id,
+            ]);
+
+            $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                'status' => $oldStatus->value,
+            ], [
+                'status' => ShipmentStatus::InWarehouse->value,
+                'warehouse_state' => WarehouseState::Transferred->value,
             ]);
         });
 

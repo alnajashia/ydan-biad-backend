@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -34,6 +35,7 @@ class VerifyShipmentCustodyUseCase
 {
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
+        private readonly ActivityLogger $activity,
     ) {}
 
     /**
@@ -65,7 +67,9 @@ class VerifyShipmentCustodyUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment): array {
+        return DB::transaction(function () use ($shipment, $actor): array {
+            $oldStatus = $shipment->status;
+
             $shipment->update(['status' => ShipmentStatus::AtBranch]);
 
             $shipment->trackingEvents()->create([
@@ -73,6 +77,12 @@ class VerifyShipmentCustodyUseCase
                 'title' => 'تم استلام الشحنة في الفرع',
                 'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة من المندوب في الفرع.',
                 'occurred_at' => now(),
+            ]);
+
+            $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                'status' => $oldStatus->value,
+            ], [
+                'status' => ShipmentStatus::AtBranch->value,
             ]);
 
             $deliveryCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
@@ -114,10 +124,12 @@ class VerifyShipmentCustodyUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $verification, $type): array {
+        return DB::transaction(function () use ($shipment, $verification, $type, $actor): array {
             $verification->update(['verified_at' => now()]);
 
             if ($type === VerificationType::DeliveryToRecipient) {
+                $oldStatus = $shipment->status;
+
                 $shipment->update(['status' => ShipmentStatus::Delivered]);
 
                 $shipment->trackingEvents()->create([
@@ -125,6 +137,12 @@ class VerifyShipmentCustodyUseCase
                     'title' => 'تم تسليم الشحنة للمستلم',
                     'description' => 'تم التحقق من رمز التسليم وتسليم الشحنة للمستلم بنجاح.',
                     'occurred_at' => now(),
+                ]);
+
+                $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                    'status' => $oldStatus->value,
+                ], [
+                    'status' => ShipmentStatus::Delivered->value,
                 ]);
             }
 
