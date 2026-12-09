@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Presentation\Http\Controllers;
 
+use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
@@ -25,7 +26,7 @@ class CustomerReferenceController extends Controller
     {
         $branches = Branch::query()
             ->with(['city', 'district'])
-            ->where('status', 'active')
+            ->where('status', BranchStatus::Active->value)
             ->orderBy('name')
             ->get();
 
