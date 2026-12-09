@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Trips\Application\DTOs\CreateTripDTO;
@@ -9,6 +10,7 @@ use App\Features\Trips\Application\Support\TripAssignmentValidator;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Trips\Domain\Repositories\TripRepositoryInterface;
+use App\Features\Trips\Infrastructure\Persistence\Models\Trip;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
@@ -18,6 +20,7 @@ class CreateTripUseCase
         private readonly TripRepositoryInterface $trips,
         private readonly EmployeeRepositoryInterface $employees,
         private readonly TripAssignmentValidator $assignmentValidator,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, CreateTripDTO $dto): TripEntity
@@ -31,6 +34,15 @@ class CreateTripUseCase
         $data['created_by_employee_id'] = $creatorEmployeeId;
 
         $trip = $this->trips->create($data);
+
+        $tripModel = Trip::query()->find($trip->id);
+
+        $this->activity->log($actor, 'trip.created', $tripModel, [], [
+            'trip_number' => $trip->tripNumber,
+            'status' => TripStatus::Scheduled->value,
+            'source_branch_id' => $dto->sourceBranchId,
+            'destination_branch_id' => $dto->destinationBranchId,
+        ]);
 
         // The driver learns of the new trip from this notification (and
         // from their tasks list) — the trip OTP itself is only generated

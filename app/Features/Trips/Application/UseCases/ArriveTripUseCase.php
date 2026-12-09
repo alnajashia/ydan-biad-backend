@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
@@ -38,6 +39,7 @@ class ArriveTripUseCase
     public function __construct(
         private readonly TripRepositoryInterface $trips,
         private readonly TripAuthorizer $authorizer,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, int $tripId, string $code): TripEntity
@@ -62,16 +64,24 @@ class ArriveTripUseCase
             ]);
         }
 
-        DB::transaction(function () use ($trip): void {
+        DB::transaction(function () use ($trip, $actor): void {
             $trip->update([
                 'status' => TripStatus::Completed,
                 'otp_received_at' => now(),
                 'arrived_at' => now(),
             ]);
 
+            $this->activity->log($actor, 'trip.arrived', $trip, [
+                'status' => TripStatus::InProgress->value,
+            ], [
+                'status' => TripStatus::Completed->value,
+            ]);
+
             $destinationName = $trip->destinationBranch?->name ?? '';
 
             foreach ($trip->shipments()->with('customer.user')->get() as $shipment) {
+                $oldStatus = $shipment->status;
+
                 $shipment->update(['status' => ShipmentStatus::ArrivedAtDestinationBranch]);
 
                 $shipment->trackingEvents()->create([
@@ -79,6 +89,12 @@ class ArriveTripUseCase
                     'title' => 'وصلت الشحنة إلى فرع الوجهة',
                     'description' => 'وصلت الشحنة إلى فرع الوجهة وبانتظار التسليم للمستلم.',
                     'occurred_at' => now(),
+                ]);
+
+                $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                    'status' => $oldStatus->value,
+                ], [
+                    'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
                 ]);
 
                 $deliveryCode = $this->ensureDeliveryCodeExists($shipment);

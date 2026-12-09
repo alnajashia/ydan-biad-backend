@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Trips\Application\Support\TripAuthorizer;
@@ -31,6 +32,7 @@ class DepartTripUseCase
     public function __construct(
         private readonly TripRepositoryInterface $trips,
         private readonly TripAuthorizer $authorizer,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, int $tripId): array
@@ -51,14 +53,28 @@ class DepartTripUseCase
 
         $otp = TripOtp::generate();
 
-        DB::transaction(function () use ($trip, $otp): void {
+        $shipments = $trip->shipments()->get();
+
+        DB::transaction(function () use ($trip, $otp, $shipments, $actor): void {
             $trip->update([
                 'status' => TripStatus::InProgress,
                 'otp_code' => $otp->value,
                 'departed_at' => now(),
             ]);
 
-            foreach ($trip->shipments()->get() as $shipment) {
+            // The trip OTP itself is NEVER written to the log — only the
+            // fact that one was generated.
+            $this->activity->log($actor, 'trip.departed', $trip, [
+                'status' => TripStatus::Scheduled->value,
+            ], [
+                'status' => TripStatus::InProgress->value,
+                'otp_generated' => true,
+                'shipment_count' => $shipments->count(),
+            ]);
+
+            foreach ($shipments as $shipment) {
+                $oldStatus = $shipment->status;
+
                 $shipment->update(['status' => ShipmentStatus::InTransit]);
 
                 $shipment->trackingEvents()->create([
@@ -66,6 +82,12 @@ class DepartTripUseCase
                     'title' => 'الشحنة في الطريق',
                     'description' => 'غادرت الشحنة الفرع وهي في الطريق إلى فرع الوجهة.',
                     'occurred_at' => now(),
+                ]);
+
+                $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                    'status' => $oldStatus->value,
+                ], [
+                    'status' => ShipmentStatus::InTransit->value,
                 ]);
             }
 
