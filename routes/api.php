@@ -11,6 +11,7 @@ use App\Features\Customers\Presentation\Http\Controllers\CustomerProfileControll
 use App\Features\Customers\Presentation\Http\Controllers\CustomerReferenceController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerShipmentController;
 use App\Features\Customers\Presentation\Http\Controllers\EmployeeShipmentController;
+use App\Features\Customers\Presentation\Http\Controllers\NotificationController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCourierAssignmentController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeController;
@@ -22,6 +23,8 @@ use App\Features\Locations\Presentation\Http\Controllers\BranchController;
 use App\Features\Locations\Presentation\Http\Controllers\CityController;
 use App\Features\Locations\Presentation\Http\Controllers\DistrictController;
 use App\Features\Locations\Presentation\Http\Controllers\ShippingPriceController;
+use App\Features\Reports\Presentation\Http\Controllers\AdminDashboardController;
+use App\Features\Reports\Presentation\Http\Controllers\AdminReportController;
 use App\Features\Trips\Presentation\Http\Controllers\DriverTripController;
 use App\Features\Trips\Presentation\Http\Controllers\TripController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
@@ -73,8 +76,18 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::apiResource('vehicles', VehicleController::class);
             Route::get('/drivers', [DriverController::class, 'index']);
 
+            // Admin analytics (dashboard KPIs + reports)
+            Route::get('/admin/dashboard', AdminDashboardController::class);
+            Route::get('/admin/reports/branches', [AdminReportController::class, 'branches']);
+            Route::get('/admin/reports/shipments', [AdminReportController::class, 'shipments']);
+            Route::get('/admin/reports/revenue', [AdminReportController::class, 'revenue']);
         });
 
+        // Shared notifications (every authenticated active user — staff
+        // included; the store is keyed by user_id)
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
 
         // Trips management (admin + branch employees; fine-grained branch
         // authorization lives in the trip use cases)
