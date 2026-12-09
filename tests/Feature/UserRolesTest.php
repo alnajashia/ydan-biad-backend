@@ -88,6 +88,7 @@ test('public registration cannot create courier or driver accounts', function ()
         'identity_front_image' => UploadedFile::fake()->image('front.jpg'),
         'identity_back_image' => UploadedFile::fake()->image('back.jpg'),
         'identity_expiry_date' => '2030-01-01',
+        'phone_verification_token' => verifiedPhoneToken('777666555'),
         'role' => 'driver',
     ])->assertCreated();
 
