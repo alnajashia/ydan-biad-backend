@@ -73,6 +73,26 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user is a branch manager.
+     */
+    public function branchManager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::BranchManager,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is a warehouse keeper.
+     */
+    public function warehouseKeeper(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::WarehouseKeeper,
+        ]);
+    }
+
+    /**
      * Indicate that the user is a courier.
      */
     public function courier(): static

@@ -26,5 +26,7 @@ class DatabaseSeeder extends Seeder
         Customer::factory()->create([
             'user_id' => $user->id,
         ]);
+
+        $this->call(BranchScheduleSeeder::class);
     }
 }
