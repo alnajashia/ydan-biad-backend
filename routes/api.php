@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\Audit\Presentation\Http\Controllers\ActivityLogController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeRequestController;
 use App\Features\Customers\Presentation\Http\Controllers\CourierTaskController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerAddressController;
@@ -102,6 +103,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/admin/reports/branches', [AdminReportController::class, 'branches']);
             Route::get('/admin/reports/shipments', [AdminReportController::class, 'shipments']);
             Route::get('/admin/reports/revenue', [AdminReportController::class, 'revenue']);
+
+            // Admin activity log: every operation in the system
+            Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
         });
 
         // Employee management (profiles linked 1:1 to employee users):
