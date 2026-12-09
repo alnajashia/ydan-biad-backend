@@ -16,6 +16,7 @@ use App\Features\Customers\Presentation\Http\Controllers\ShipmentCourierAssignme
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeProfileController;
+use App\Features\Employees\Presentation\Http\Controllers\JobController;
 use App\Features\Fleet\Presentation\Http\Controllers\DriverController;
 use App\Features\Fleet\Presentation\Http\Controllers\DriverVehicleController;
 use App\Features\Fleet\Presentation\Http\Controllers\VehicleController;
@@ -65,6 +66,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Admin employee management (profiles linked 1:1 to employee users)
             Route::apiResource('employees', EmployeeController::class);
+
+            // Admin job-title management (jobs table backing employee profiles)
+            Route::apiResource('jobs', JobController::class);
 
             // Admin locations & pricing management (branches, cities, districts, shipping prices)
             Route::apiResource('branches', BranchController::class);

@@ -16,6 +16,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     public function create(array $data): EmployeeEntity
     {
         $model = Employee::create($data);
+        $model->load('job');
 
         return EmployeeMapper::toEntity($model);
     }
@@ -28,6 +29,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
         $model = Employee::query()->findOrFail($employeeId);
         $model->update($data);
         $model->refresh();
+        $model->load('job');
 
         return EmployeeMapper::toEntity($model);
     }
@@ -45,14 +47,14 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
 
     public function findById(int $id): ?EmployeeEntity
     {
-        $model = Employee::query()->find($id);
+        $model = Employee::query()->with('job')->find($id);
 
         return $model !== null ? EmployeeMapper::toEntity($model) : null;
     }
 
     public function findByUserId(int $userId): ?EmployeeEntity
     {
-        $model = Employee::query()->where('user_id', $userId)->first();
+        $model = Employee::query()->with('job')->where('user_id', $userId)->first();
 
         return $model !== null ? EmployeeMapper::toEntity($model) : null;
     }
@@ -62,7 +64,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
      */
     public function paginate(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
     {
-        $query = Employee::query()->latest();
+        $query = Employee::query()->with('job')->latest();
 
         if ($branchId !== null) {
             $query->where('branch_id', $branchId);
@@ -85,6 +87,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     public function listByBranch(int $branchId): array
     {
         return Employee::query()
+            ->with('job')
             ->where('branch_id', $branchId)
             ->latest()
             ->get()

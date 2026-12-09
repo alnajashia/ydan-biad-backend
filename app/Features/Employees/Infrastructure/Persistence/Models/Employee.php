@@ -3,7 +3,6 @@
 namespace App\Features\Employees\Infrastructure\Persistence\Models;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
-use App\Features\Employees\Domain\Enums\EmployeeJobTitle;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -14,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'user_id',
     'branch_id',
-    'job_title',
+    'job_id',
     'employee_number',
 ])]
 class Employee extends Model
@@ -37,13 +36,8 @@ class Employee extends Model
         return $this->belongsTo(Branch::class);
     }
 
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
+    public function job(): BelongsTo
     {
-        return [
-            'job_title' => EmployeeJobTitle::class,
-        ];
+        return $this->belongsTo(Job::class);
     }
 }
