@@ -22,6 +22,10 @@ final readonly class RegisterUserDTO
         public UploadedFile|string $identityFrontImage,
         public UploadedFile|string $identityBackImage,
         public DateTimeImmutable $identityExpiryDate,
+        public ?string $phoneVerificationToken = null,
+        public ?int $cityId = null,
+        public ?int $districtId = null,
+        public ?string $residenceAddress = null,
         public ?string $city = null,
         public ?string $district = null,
         public ?string $currentAddress = null,
@@ -44,6 +48,10 @@ final readonly class RegisterUserDTO
             identityFrontImage: $data['identity_front_image'],
             identityBackImage: $data['identity_back_image'],
             identityExpiryDate: new DateTimeImmutable($data['identity_expiry_date']),
+            phoneVerificationToken: $data['phone_verification_token'] ?? null,
+            cityId: isset($data['city_id']) ? (int) $data['city_id'] : null,
+            districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
+            residenceAddress: $data['residence_address'] ?? null,
             city: $data['city'] ?? null,
             district: $data['district'] ?? null,
             currentAddress: $data['current_address'] ?? null,
@@ -64,6 +72,10 @@ final readonly class RegisterUserDTO
             identityFrontImage: $frontImage,
             identityBackImage: $backImage,
             identityExpiryDate: $this->identityExpiryDate,
+            phoneVerificationToken: $this->phoneVerificationToken,
+            cityId: $this->cityId,
+            districtId: $this->districtId,
+            residenceAddress: $this->residenceAddress,
             city: $this->city,
             district: $this->district,
             currentAddress: $this->currentAddress,
@@ -101,9 +113,14 @@ final readonly class RegisterUserDTO
             'user_id' => $userId,
             'city' => $this->city,
             'district' => $this->district,
-            'current_address' => $this->currentAddress,
+            'city_id' => $this->cityId,
+            'district_id' => $this->districtId,
+            // The payload name is residence_address; the stored column
+            // stays current_address (the existing customer address field).
+            'current_address' => $this->residenceAddress ?? $this->currentAddress,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
+            'phone_verified_at' => now()->toDateTimeString(),
         ], static fn (mixed $v): bool => $v !== null);
     }
 }
