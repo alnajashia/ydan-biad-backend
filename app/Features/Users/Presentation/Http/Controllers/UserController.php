@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Presentation\Http\Controllers;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
 use App\Features\Users\Application\Services\UserService;
@@ -18,6 +19,7 @@ class UserController extends Controller
 {
     public function __construct(
         private readonly UserService $userService,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -29,7 +31,7 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): JsonResponse
     {
-          $validated = $request->validated();
+        $validated = $request->validated();
         $user = $this->userService->create(CreateUserDTO::toDto($validated));
 
         return response()->json(['user' => new UserResource($user)], 201);
@@ -62,16 +64,32 @@ class UserController extends Controller
         return response()->json(['message' => 'User deleted.']);
     }
 
-    public function activate(int $userId): JsonResponse
+    public function activate(Request $request, int $userId): JsonResponse
     {
+        $before = User::query()->find($userId);
+
         $activated = $this->userService->activate($userId);
+
+        $this->activity->log($request->user(), 'admin.user_activated', $before, [
+            'status' => $before?->status?->value,
+        ], [
+            'status' => 'active',
+        ]);
 
         return response()->json(['user' => new UserResource($activated)]);
     }
 
-    public function suspend(int $userId): JsonResponse
+    public function suspend(Request $request, int $userId): JsonResponse
     {
+        $before = User::query()->find($userId);
+
         $suspended = $this->userService->suspend($userId);
+
+        $this->activity->log($request->user(), 'admin.user_suspended', $before, [
+            'status' => $before?->status?->value,
+        ], [
+            'status' => 'suspended',
+        ]);
 
         return response()->json(['user' => new UserResource($suspended)]);
     }

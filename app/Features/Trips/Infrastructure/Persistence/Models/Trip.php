@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
@@ -29,11 +30,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'departed_at',
     'arrived_at',
     'notes',
+    'created_by',
+    'updated_by',
 ])]
 class Trip extends Model
 {
     /** @use HasFactory<TripFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): TripFactory
     {

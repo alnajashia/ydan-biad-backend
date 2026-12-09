@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Application\Services;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Users\Application\DTOs\LoginDTO;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
 use App\Features\Users\Application\UseCases\LoginUserUseCase;
@@ -9,6 +10,7 @@ use App\Features\Users\Application\UseCases\LogoutUserUseCase;
 use App\Features\Users\Application\UseCases\RefreshTokenUseCase;
 use App\Features\Users\Application\UseCases\RegisterUserUseCase;
 use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 
 class AuthService
 {
@@ -18,6 +20,7 @@ class AuthService
         private readonly LogoutUserUseCase $logoutUser,
         private readonly RefreshTokenUseCase $refreshToken,
         private readonly TokenService $tokens,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function register(RegisterUserDTO $dto): UserEntity
@@ -33,9 +36,9 @@ class AuthService
         return $this->loginUser->execute($dto);
     }
 
-    public function logout(?int $accessTokenId): void
+    public function logout(?int $accessTokenId, ?User $actor = null): void
     {
-        $this->logoutUser->execute($accessTokenId);
+        $this->logoutUser->execute($accessTokenId, $actor);
     }
 
     /**
@@ -52,5 +55,9 @@ class AuthService
     public function logoutEverywhere(int $userId): void
     {
         $this->tokens->revokeAllSessions($userId);
+
+        $user = User::query()->find($userId);
+
+        $this->activity->log($user, 'auth.logout_all', $user);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Trips\Application\Support\TripAuthorizer;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
@@ -21,6 +22,7 @@ class VerifyTripDriverHandoverUseCase
     public function __construct(
         private readonly TripRepositoryInterface $trips,
         private readonly TripAuthorizer $authorizer,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, int $tripId, string $code): TripEntity
@@ -52,6 +54,11 @@ class VerifyTripDriverHandoverUseCase
         }
 
         $trip->update(['otp_handed_over_at' => now()]);
+
+        // The OTP value itself is NEVER written to the log.
+        $this->activity->log($actor, 'trip.driver_handover_verified', $trip, [], [
+            'otp_handed_over_at' => now()->toDateTimeString(),
+        ]);
 
         return $this->trips->findById($trip->id) ?? abort(404);
     }

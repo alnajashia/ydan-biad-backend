@@ -1,11 +1,14 @@
 <?php
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureRole;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -24,4 +27,40 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Every 403 the API returns is written to the activity log as a
+        // security event (security.forbidden) — role denials, suspended-
+        // account blocks, and branch-scope denials from the use cases.
+        // A renderable (not a reportable) is used because 403 exceptions
+        // are on the framework's dont-report list; returning null lets
+        // the default rendering continue untouched.
+        $logForbidden = function (Request $request): void {
+            try {
+                app(ActivityLogger::class)->log(
+                    $request->user(),
+                    'security.forbidden',
+                    null,
+                    [],
+                    ['method' => $request->method(), 'path' => $request->path()],
+                );
+            } catch (Throwable) {
+                // Logging must never break error rendering.
+            }
+        };
+
+        $exceptions->renderable(function (AuthorizationException $e, Request $request) use ($logForbidden) {
+            $logForbidden($request);
+
+            return null;
+        });
+
+        $exceptions->renderable(function (HttpException $e, Request $request) use ($logForbidden) {
+            if ($e->getStatusCode() !== 403) {
+                return null;
+            }
+
+            $logForbidden($request);
+
+            return null;
+        });
     })->create();

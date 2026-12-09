@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -23,12 +24,21 @@ class SendPhoneVerificationCodeUseCase
 
     public const CODE_TTL_SECONDS = 900;
 
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     /**
      * @return array{retry_after_seconds: int, expires_in_seconds: int}
      */
     public function execute(PhoneNumber $phone): array
     {
         if (User::query()->where('phone', $phone->value)->exists()) {
+            $this->activity->log(null, 'phone.code_send_failed', null, [], [
+                'phone' => $phone->value,
+                'reason' => 'already_registered',
+            ]);
+
             throw ValidationException::withMessages([
                 'phone' => ['This phone number is already registered.'],
             ]);
@@ -40,6 +50,12 @@ class SendPhoneVerificationCodeUseCase
             $retryAfter = self::RESEND_INTERVAL_SECONDS - (int) $record->last_sent_at->diffInSeconds(now());
 
             if ($retryAfter > 0) {
+                $this->activity->log(null, 'phone.code_send_failed', null, [], [
+                    'phone' => $phone->value,
+                    'reason' => 'resend_too_soon',
+                    'retry_after_seconds' => $retryAfter,
+                ]);
+
                 $exception = ValidationException::withMessages([
                     'phone' => ['Please wait before requesting a new code.'],
                 ]);
@@ -65,6 +81,10 @@ class SendPhoneVerificationCodeUseCase
             'token_expires_at' => null,
         ]);
         $record->save();
+
+        $this->activity->log(null, 'phone.code_sent', null, [], [
+            'phone' => $phone->value,
+        ]);
 
         return [
             'retry_after_seconds' => 0,

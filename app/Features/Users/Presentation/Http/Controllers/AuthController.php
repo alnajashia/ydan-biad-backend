@@ -69,7 +69,7 @@ class AuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $id = $request->user()->currentAccessToken()?->id;
-        $this->authService->logout($id);
+        $this->authService->logout($id, $request->user());
 
         return response()->json(['message' => 'Logged out.']);
     }

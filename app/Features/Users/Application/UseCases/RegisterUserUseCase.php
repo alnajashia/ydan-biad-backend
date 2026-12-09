@@ -2,11 +2,13 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,6 +19,7 @@ class RegisterUserUseCase
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly CustomerRepositoryInterface $customers,
+        private readonly ActivityLogger $activity,
     ) {}
 
     /**
@@ -36,7 +39,7 @@ class RegisterUserUseCase
             $this->storeImage($dto->identityBackImage),
         );
 
-        return DB::transaction(function () use ($dto): UserEntity {
+        $entity = DB::transaction(function () use ($dto): UserEntity {
             $user = $this->users->create($dto->toPersistenceArray());
             $this->customers->create($dto->toCustomerPersistenceArray($user->id));
 
@@ -49,6 +52,15 @@ class RegisterUserUseCase
 
             return $this->users->findById($user->id) ?? $user;
         });
+
+        $userModel = User::query()->find($entity->id);
+
+        $this->activity->log($userModel, 'auth.register', $userModel, [], [
+            'phone' => $dto->phone->value,
+            'role' => 'customer',
+        ]);
+
+        return $entity;
     }
 
     private function verifyPhoneToken(RegisterUserDTO $dto): void

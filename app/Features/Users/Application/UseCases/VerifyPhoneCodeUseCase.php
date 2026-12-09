@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use Illuminate\Support\Facades\Hash;
@@ -21,6 +22,10 @@ class VerifyPhoneCodeUseCase
 
     public const TOKEN_TTL_SECONDS = 1800;
 
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     /**
      * @return array{verification_token: string, expires_in_seconds: int}
      */
@@ -29,12 +34,22 @@ class VerifyPhoneCodeUseCase
         $record = PhoneVerification::query()->where('phone', $phone->value)->first();
 
         if ($record === null || $record->isCodeExpired()) {
+            $this->activity->log(null, 'phone.code_verification_failed', null, [], [
+                'phone' => $phone->value,
+                'reason' => 'invalid_or_expired',
+            ]);
+
             throw ValidationException::withMessages([
                 'code' => ['Verification code is invalid or expired.'],
             ]);
         }
 
         if ($record->attempts >= self::MAX_ATTEMPTS) {
+            $this->activity->log(null, 'phone.code_verification_failed', null, [], [
+                'phone' => $phone->value,
+                'reason' => 'too_many_attempts',
+            ]);
+
             throw ValidationException::withMessages([
                 'code' => ['Too many incorrect attempts. Please request a new code.'],
             ]);
@@ -42,6 +57,12 @@ class VerifyPhoneCodeUseCase
 
         if (! Hash::check($code, $record->code_hash)) {
             $record->increment('attempts');
+
+            $this->activity->log(null, 'phone.code_verification_failed', null, [], [
+                'phone' => $phone->value,
+                'reason' => 'wrong_code',
+                'attempts' => $record->attempts,
+            ]);
 
             throw ValidationException::withMessages([
                 'code' => ['The verification code is invalid.'],
@@ -54,6 +75,10 @@ class VerifyPhoneCodeUseCase
             'verified_at' => now(),
             'verification_token_hash' => Hash::make($token),
             'token_expires_at' => now()->addSeconds(self::TOKEN_TTL_SECONDS),
+        ]);
+
+        $this->activity->log(null, 'phone.code_verified', null, [], [
+            'phone' => $phone->value,
         ]);
 
         return [
