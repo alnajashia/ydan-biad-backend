@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 function registerPayload(array $overrides = []): array
 {
-    return array_merge([
+    $payload = array_merge([
         'full_name' => 'Ahmed Test',
         'phone' => '777123456',
         'password' => 'password123',
@@ -23,6 +23,14 @@ function registerPayload(array $overrides = []): array
         'identity_back_image' => UploadedFile::fake()->image('back.jpg'),
         'identity_expiry_date' => '2030-01-01',
     ], $overrides);
+
+    // Registration requires a verified phone: run the phone flow unless
+    // the caller supplied (or explicitly removed) the token.
+    if (! array_key_exists('phone_verification_token', $overrides)) {
+        $payload['phone_verification_token'] = verifiedPhoneToken($payload['phone']);
+    }
+
+    return $payload;
 }
 
 test('a user can register with a phone number and waits for activation', function () {

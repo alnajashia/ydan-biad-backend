@@ -13,7 +13,8 @@ uses(RefreshDatabase::class);
 
 /**
  * Create a shipment through the real customer flow and verify the pickup
- * code, returning the shipment id and the generated branch handover code.
+ * code, returning the shipment id and that same pickup code (ONE CODE
+ * END-TO-END: the branch employee verifies the pickup code itself).
  *
  * @return array{shipment_id: int, branch_code: string}
  */
@@ -89,10 +90,17 @@ test('a branch employee can verify the branch handover code and receives the del
     expect($response->json('delivery_confirmation_code'))->toBeString()->toHaveLength(6);
 
     $shipment = Shipment::query()->findOrFail($shipmentId);
+    // The pickup code row stays the verified first-leg code, and the
+    // handover generates the delivery code — no second branch code exists.
     expect($shipment->verifications()
-        ->where('verification_type', VerificationType::BranchHandover)
+        ->where('verification_type', VerificationType::PickupFromCustomer)
         ->whereNotNull('verified_at')
-        ->exists())->toBeTrue();
+        ->exists())->toBeTrue()
+        ->and($shipment->verifications()
+            ->where('verification_type', VerificationType::DeliveryToRecipient)
+            ->where('code', $response->json('delivery_confirmation_code'))
+            ->exists())->toBeTrue()
+        ->and($shipment->verifications()->count())->toBe(2);
 });
 
 test('a branch employee cannot verify a handover with a wrong code', function () {
@@ -134,16 +142,16 @@ test('a customer cannot verify the branch handover', function () {
     ])->assertForbidden();
 });
 
-test('an expired branch handover code is rejected', function () {
+test('an expired pickup code is rejected at the branch handover', function () {
     ['shipment_id' => $shipmentId] = shipmentAwaitingBranchHandover();
 
     $shipment = Shipment::query()->findOrFail($shipmentId);
     $shipment->verifications()
-        ->where('verification_type', VerificationType::BranchHandover)
+        ->where('verification_type', VerificationType::PickupFromCustomer)
         ->update(['expires_at' => now()->subDay()]);
 
     $branchCode = $shipment->verifications()
-        ->where('verification_type', VerificationType::BranchHandover)
+        ->where('verification_type', VerificationType::PickupFromCustomer)
         ->value('code');
 
     Sanctum::actingAs(branchEmployee(taizBranch()->id));

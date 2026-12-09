@@ -204,16 +204,19 @@ test('arrival completes the trip and moves shipments to the destination branch s
     Sanctum::actingAs(User::factory()->admin()->create());
     $this->postJson("/api/trips/{$trip['id']}/shipments", ['shipment_id' => $shipment->id])->assertOk();
 
-    // Arrival before departure is a wrong-state transition.
+    // Arrival before departure is a wrong-state transition (a code is
+    // supplied so the request reaches the state check).
     Sanctum::actingAs(tripsEmployeeFor($destination));
-    $this->postJson("/api/trips/{$trip['id']}/arrive")
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => '000000'])
         ->assertUnprocessable()->assertJsonValidationErrors('status');
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk();
+    $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
 
+    // The destination employee receives the trip with the same OTP the
+    // driver shows — arrival IS the destination-branch receipt.
     Sanctum::actingAs(tripsEmployeeFor($destination));
-    $this->postJson("/api/trips/{$trip['id']}/arrive")
+    $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])
         ->assertOk()
         ->assertJsonPath('trip.status', 'completed');
 
@@ -230,10 +233,11 @@ test('the driver can also confirm arrival', function () {
         'source_branch_id' => $source->id,
         'destination_branch_id' => $destination->id,
         'driver_user_id' => $driver->id,
+        'otp_code' => '445566',
     ]);
 
     Sanctum::actingAs($driver);
-    $this->postJson("/api/trips/{$trip->id}/arrive")
+    $this->postJson("/api/trips/{$trip->id}/arrive", ['code' => '445566'])
         ->assertOk()
         ->assertJsonPath('trip.status', 'completed');
 });
