@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use Database\Factories\WorkingDayFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,11 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'is_open',
     'open_time',
     'close_time',
+    'created_by',
+    'updated_by',
 ])]
 class WorkingDay extends Model
 {
     /** @use HasFactory<WorkingDayFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): WorkingDayFactory
     {

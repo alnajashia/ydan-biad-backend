@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\ParcelTypeRequestStatus;
 use Database\Factories\ParcelTypeRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -14,11 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'requested_name',
     'description',
     'status',
+    'created_by',
+    'updated_by',
 ])]
 class ParcelTypeRequest extends Model
 {
     /** @use HasFactory<ParcelTypeRequestFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): ParcelTypeRequestFactory
     {

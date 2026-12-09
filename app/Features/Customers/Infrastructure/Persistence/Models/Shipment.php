@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\WarehouseState;
@@ -45,9 +46,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'total_price',
     'is_favorite',
     'expected_delivery_at',
+    'created_by',
+    'updated_by',
 ])]
 class Shipment extends Model
 {
+    use HasAuditColumns;
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);

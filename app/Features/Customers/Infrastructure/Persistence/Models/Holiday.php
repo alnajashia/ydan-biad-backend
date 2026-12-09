@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use Database\Factories\HolidayFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,11 +13,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'branch_id',
     'date',
     'name',
+    'created_by',
+    'updated_by',
 ])]
 class Holiday extends Model
 {
     /** @use HasFactory<HolidayFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): HolidayFactory
     {

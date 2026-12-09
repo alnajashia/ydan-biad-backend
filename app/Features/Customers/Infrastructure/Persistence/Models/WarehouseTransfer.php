@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use Database\Factories\WarehouseTransferFactory;
@@ -15,11 +16,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'initiated_by_employee_id',
     'confirmed_by_keeper_id',
     'status',
+    'created_by',
+    'updated_by',
 ])]
 class WarehouseTransfer extends Model
 {
     /** @use HasFactory<WarehouseTransferFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): WarehouseTransferFactory
     {

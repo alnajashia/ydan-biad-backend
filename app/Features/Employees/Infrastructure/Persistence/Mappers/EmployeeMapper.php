@@ -13,10 +13,13 @@ final class EmployeeMapper
             id: $employee->id,
             userId: $employee->user_id,
             branchId: $employee->branch_id,
-            jobTitle: $employee->job_title,
+            jobId: $employee->job_id,
             employeeNumber: $employee->employee_number,
             createdAt: $employee->created_at?->toDateTimeImmutable(),
             updatedAt: $employee->updated_at?->toDateTimeImmutable(),
+            job: $employee->relationLoaded('job') && $employee->job !== null
+                ? JobMapper::toEntity($employee->job)
+                : null,
         );
     }
 }

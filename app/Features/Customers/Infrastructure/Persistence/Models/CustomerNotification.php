@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'title',
     'body',
     'recipient_phone',
+    'recipient_type',
     'is_read',
     'read_at',
 ])]

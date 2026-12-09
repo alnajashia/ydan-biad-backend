@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Features\Customers\Presentation\Http\Controllers;
+
+use App\Features\Customers\Application\UseCases\StartCourierDeliveryUseCase;
+use App\Features\Customers\Application\UseCases\VerifyCourierPickupUseCase;
+use App\Features\Customers\Domain\Enums\CourierTaskKind;
+use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Presentation\Http\Requests\VerifyCustodyCodeRequest;
+use App\Features\Customers\Presentation\Http\Resources\ShipmentResource;
+use App\Http\Controllers\Controller;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * The courier's own task list: shipments assigned to them for pickup from
+ * the sender (still pending) and shipments assigned to them for final
+ * delivery (at the destination branch / out for delivery). A courier only
+ * ever sees their own tasks — other couriers' shipments are invisible.
+ */
+class CourierTaskController extends Controller
+{
+    /**
+     * Delivery-side statuses that keep a shipment on the courier's list.
+     *
+     * @var list<ShipmentStatus>
+     */
+    private const DELIVERY_TASK_STATUSES = [
+        ShipmentStatus::ArrivedAtDestinationBranch,
+        ShipmentStatus::AwaitingDelivery,
+        ShipmentStatus::OutForDelivery,
+    ];
+
+    public function __construct(
+        private readonly VerifyCourierPickupUseCase $verifyPickup,
+        private readonly StartCourierDeliveryUseCase $startDelivery,
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $courierId = $request->user()->id;
+        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+        $kind = CourierTaskKind::tryFrom($request->string('kind')->trim()->toString());
+        $status = $request->string('status')->trim()->toString();
+
+        $counts = [
+            'all' => $this->pickupTasksQuery($courierId)->count() + $this->deliveryTasksQuery($courierId)->count(),
+            'pickup' => $this->pickupTasksQuery($courierId)->count(),
+            'delivery' => $this->deliveryTasksQuery($courierId)->count(),
+        ];
+
+        $query = match ($kind) {
+            CourierTaskKind::Pickup => $this->pickupTasksQuery($courierId),
+            CourierTaskKind::Delivery => $this->deliveryTasksQuery($courierId),
+            default => $this->allTasksQuery($courierId),
+        };
+
+        $query->with(['senderBranch', 'receiverBranch', 'schedule'])
+            ->withCount('parcels')
+            ->latest();
+
+        if ($status !== '' && ShipmentStatus::tryFrom($status) !== null) {
+            $query->where('status', $status);
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        foreach ($paginator->items() as $shipment) {
+            $shipment->setAttribute('task_kind', $this->taskKindFor($courierId, $shipment));
+        }
+
+        return response()->json([
+            'data' => ShipmentResource::collection($paginator->items()),
+            'counts' => $counts,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function show(Request $request, int $shipment): JsonResponse
+    {
+        $model = $this->findOwnTask($request->user()->id, $shipment, [
+            'parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch',
+        ]);
+
+        return response()->json([
+            'shipment' => new ShipmentResource($model),
+            'task_kind' => $this->taskKindFor($request->user()->id, $model),
+        ]);
+    }
+
+    public function verifyPickup(VerifyCustodyCodeRequest $request, int $shipment): JsonResponse
+    {
+        $model = Shipment::query()->find($shipment);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $outcome = $this->verifyPickup->execute(
+            $request->user(),
+            $model,
+            $request->validated('code'),
+        );
+
+        return response()->json([
+            'message' => 'Pickup verified successfully.',
+            'branch_confirmation_code' => $outcome['branch_confirmation_code'],
+            'shipment' => new ShipmentResource($outcome['shipment']),
+        ]);
+    }
+
+    public function startDelivery(Request $request, int $shipment): JsonResponse
+    {
+        $model = Shipment::query()->find($shipment);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $updated = $this->startDelivery->execute($request->user(), $model);
+
+        return response()->json([
+            'message' => 'Shipment is now out for delivery.',
+            'shipment' => new ShipmentResource($updated),
+        ]);
+    }
+
+    /**
+     * Shipments assigned to the courier for pickup and still awaiting it.
+     *
+     * @return Builder<Shipment>
+     */
+    private function pickupTasksQuery(int $courierId): Builder
+    {
+        return Shipment::query()
+            ->where('pickup_courier_id', $courierId)
+            ->where('status', ShipmentStatus::Pending);
+    }
+
+    /**
+     * Shipments assigned to the courier for final delivery and still on
+     * that leg of the journey.
+     *
+     * @return Builder<Shipment>
+     */
+    private function deliveryTasksQuery(int $courierId): Builder
+    {
+        return Shipment::query()
+            ->where('delivery_courier_id', $courierId)
+            ->whereIn('status', self::DELIVERY_TASK_STATUSES);
+    }
+
+    /**
+     * @return Builder<Shipment>
+     */
+    private function allTasksQuery(int $courierId): Builder
+    {
+        return Shipment::query()->where(function (Builder $query) use ($courierId): void {
+            $query->where(function (Builder $pickup) use ($courierId): void {
+                $pickup->where('pickup_courier_id', $courierId)
+                    ->where('status', ShipmentStatus::Pending);
+            })->orWhere(function (Builder $delivery) use ($courierId): void {
+                $delivery->where('delivery_courier_id', $courierId)
+                    ->whereIn('status', self::DELIVERY_TASK_STATUSES);
+            });
+        });
+    }
+
+    /**
+     * @param  list<string>  $relations
+     */
+    private function findOwnTask(int $courierId, int $shipmentId, array $relations): Shipment
+    {
+        $model = Shipment::query()
+            ->where('id', $shipmentId)
+            ->where(function (Builder $query) use ($courierId): void {
+                $query->where('pickup_courier_id', $courierId)
+                    ->orWhere('delivery_courier_id', $courierId);
+            })
+            ->with($relations)
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        return $model;
+    }
+
+    private function taskKindFor(int $courierId, Shipment $shipment): string
+    {
+        if ($shipment->delivery_courier_id === $courierId
+            && in_array($shipment->status, self::DELIVERY_TASK_STATUSES, true)) {
+            return CourierTaskKind::Delivery->value;
+        }
+
+        return CourierTaskKind::Pickup->value;
+    }
+}

@@ -153,7 +153,7 @@ class CustomerShipmentController extends Controller
             abort(404);
         }
 
-        $outcome = $this->verifyReceipt->execute($model, $request->validated('code'));
+        $outcome = $this->verifyReceipt->execute($model, $request->validated('code'), $request->user());
 
         return response()->json([
             'message' => 'Shipment receipt verified successfully.',

@@ -2,13 +2,18 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['source_city_id', 'destination_city_id', 'price'])]
+#[Fillable(['source_city_id', 'destination_city_id', 'price', 'price_per_kg',
+    'created_by',
+    'updated_by', ])]
 class ShippingPrice extends Model
 {
+    use HasAuditColumns;
+
     public function sourceCity(): BelongsTo
     {
         return $this->belongsTo(City::class, 'source_city_id');
@@ -26,6 +31,7 @@ class ShippingPrice extends Model
     {
         return [
             'price' => 'float',
+            'price_per_kg' => 'float',
         ];
     }
 }

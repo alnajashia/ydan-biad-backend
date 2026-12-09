@@ -2,15 +2,21 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShipmentVerification;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class VerifyShipmentReceiptUseCase
 {
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     /**
      * Verify a customer's receipt code (matching the VerifyReceiptScreen ->
      * ShipmentReceivedScreen flow). ONE CODE END-TO-END: the pickup code
@@ -19,7 +25,7 @@ class VerifyShipmentReceiptUseCase
      *
      * @return array{shipment: Shipment, branch_confirmation_code: string}
      */
-    public function execute(Shipment $shipment, string $code): array
+    public function execute(Shipment $shipment, string $code, ?User $actor = null): array
     {
         /** @var ShipmentVerification|null $verification */
         $verification = $shipment->verifications()
@@ -34,8 +40,10 @@ class VerifyShipmentReceiptUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $verification): array {
+        return DB::transaction(function () use ($shipment, $verification, $actor): array {
             $verification->update(['verified_at' => now()]);
+
+            $oldStatus = $shipment->status;
 
             $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
 
@@ -44,6 +52,12 @@ class VerifyShipmentReceiptUseCase
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'تم التحقق من الرمز واستلام الطرود بنجاح.',
                 'occurred_at' => now(),
+            ]);
+
+            $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                'status' => $oldStatus->value,
+            ], [
+                'status' => ShipmentStatus::WithPickupCourier->value,
             ]);
 
             return [

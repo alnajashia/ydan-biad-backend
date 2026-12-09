@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\BranchStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -18,9 +19,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'city_id',
     'district_id',
     'manager_employee_id',
+    'created_by',
+    'updated_by',
 ])]
 class Branch extends Model
 {
+    use HasAuditColumns;
+
     public function city(): BelongsTo
     {
         return $this->belongsTo(City::class);

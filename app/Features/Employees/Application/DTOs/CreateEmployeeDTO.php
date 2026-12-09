@@ -2,14 +2,12 @@
 
 namespace App\Features\Employees\Application\DTOs;
 
-use App\Features\Employees\Domain\Enums\EmployeeJobTitle;
-
 final readonly class CreateEmployeeDTO
 {
     public function __construct(
         public int $userId,
         public int $branchId,
-        public EmployeeJobTitle $jobTitle,
+        public int $jobId,
         public ?string $employeeNumber = null,
     ) {}
 
@@ -21,7 +19,7 @@ final readonly class CreateEmployeeDTO
         return new self(
             userId: (int) $data['user_id'],
             branchId: (int) $data['branch_id'],
-            jobTitle: EmployeeJobTitle::from($data['job_title']),
+            jobId: (int) $data['job_id'],
             employeeNumber: $data['employee_number'] ?? null,
         );
     }
@@ -34,7 +32,7 @@ final readonly class CreateEmployeeDTO
         return array_filter([
             'user_id' => $this->userId,
             'branch_id' => $this->branchId,
-            'job_title' => $this->jobTitle->value,
+            'job_id' => $this->jobId,
             'employee_number' => $this->employeeNumber,
         ], static fn (mixed $v): bool => $v !== null);
     }
