@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Features\Customers\Application\UseCases;
+
+use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Domain\Enums\WarehouseState;
+use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Infrastructure\Persistence\Models\WarehouseTransfer;
+use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
+use App\Features\Users\Domain\Enums\UserRole;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Warehouse transfer, step 2 of 2: a warehouse keeper of the branch
+ * confirms receipt of a pending transfer. The shipment's warehouse_state
+ * becomes transferred and the shipment moves to in_warehouse, from
+ * where it can be assigned to a trip.
+ */
+class ConfirmWarehouseTransferUseCase
+{
+    public function __construct(
+        private readonly EmployeeRepositoryInterface $employees,
+    ) {}
+
+    public function execute(User $actor, int $transferId): WarehouseTransfer
+    {
+        $transfer = WarehouseTransfer::query()->find($transferId);
+
+        if ($transfer === null) {
+            abort(404);
+        }
+
+        $keeper = $actor->role === UserRole::WarehouseKeeper
+            ? $this->employees->findByUserId($actor->id)
+            : null;
+
+        if ($keeper === null) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        $shipment = $transfer->shipment;
+
+        $holdingBranchId = $shipment->sender_branch_id ?? $shipment->receiver_branch_id;
+
+        if ($holdingBranchId !== null && $keeper->branchId !== $holdingBranchId) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        if ($transfer->status !== WarehouseTransferStatus::Pending) {
+            throw ValidationException::withMessages([
+                'transfer' => ['This warehouse transfer has already been confirmed.'],
+            ]);
+        }
+
+        if ($shipment->status !== ShipmentStatus::AtBranch) {
+            throw ValidationException::withMessages([
+                'shipment' => ['Only a shipment held at the branch can be received into the warehouse.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($transfer, $shipment, $keeper): void {
+            $transfer->update([
+                'status' => WarehouseTransferStatus::Confirmed,
+                'confirmed_by_keeper_id' => $keeper->id,
+            ]);
+
+            $shipment->update([
+                'status' => ShipmentStatus::InWarehouse,
+                'warehouse_state' => WarehouseState::Transferred,
+            ]);
+
+            $shipment->trackingEvents()->create([
+                'status' => ShipmentStatus::InWarehouse->value,
+                'title' => 'تم تحويل الشحنة إلى المخزن',
+                'description' => 'أكّد أمين المخزن استلام الشحنة وتحويلها إلى مخزن الفرع بانتظار إسنادها إلى رحلة.',
+                'occurred_at' => now(),
+            ]);
+        });
+
+        return $transfer->fresh(['shipment', 'initiatedBy', 'confirmedBy']);
+    }
+}

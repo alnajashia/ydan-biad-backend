@@ -2,9 +2,11 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\Customers\Domain\Enums\BranchStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'name',
@@ -30,11 +32,28 @@ class Branch extends Model
     }
 
     /**
+     * @return HasMany<Holiday>
+     */
+    public function holidays(): HasMany
+    {
+        return $this->hasMany(Holiday::class);
+    }
+
+    /**
+     * @return HasMany<WorkingDay>
+     */
+    public function workingDays(): HasMany
+    {
+        return $this->hasMany(WorkingDay::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'status' => BranchStatus::class,
             'delivery_price' => 'float',
             'latitude' => 'float',
             'longitude' => 'float',

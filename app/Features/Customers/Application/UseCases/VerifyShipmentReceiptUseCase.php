@@ -12,8 +12,10 @@ use Illuminate\Validation\ValidationException;
 class VerifyShipmentReceiptUseCase
 {
     /**
-     * Verify a customer's receipt code and generate the branch handover code
-     * (matching the VerifyReceiptScreen -> ShipmentReceivedScreen flow).
+     * Verify a customer's receipt code (matching the VerifyReceiptScreen ->
+     * ShipmentReceivedScreen flow). ONE CODE END-TO-END: the pickup code
+     * is returned so the customer/courier can show the same code at the
+     * branch — no second branch code is generated.
      *
      * @return array{shipment: Shipment, branch_confirmation_code: string}
      */
@@ -35,26 +37,18 @@ class VerifyShipmentReceiptUseCase
         return DB::transaction(function () use ($shipment, $verification): array {
             $verification->update(['verified_at' => now()]);
 
-            $shipment->update(['status' => ShipmentStatus::InTransit]);
+            $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::InTransit->value,
+                'status' => ShipmentStatus::WithPickupCourier->value,
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'تم التحقق من الرمز واستلام الطرود بنجاح.',
                 'occurred_at' => now(),
             ]);
 
-            $branchCode = 'BR-'.str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
-            $shipment->verifications()->create([
-                'verification_type' => VerificationType::BranchHandover,
-                'code' => $branchCode,
-                'recipient_phone' => $shipment->recipient_phone,
-                'expires_at' => now()->addDays(7),
-            ]);
-
             return [
                 'shipment' => $shipment->fresh(['parcels', 'schedule', 'trackingEvents']),
-                'branch_confirmation_code' => $branchCode,
+                'branch_confirmation_code' => $verification->code,
             ];
         });
     }

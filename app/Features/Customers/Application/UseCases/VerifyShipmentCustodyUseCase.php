@@ -13,13 +13,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Generic custody-code verification for the handovers the customer-facing
- * VerifyShipmentReceiptUseCase does not cover:
+ * Custody-code verification for the handovers the customer-facing
+ * VerifyShipmentReceiptUseCase does not cover.
  *
- *  - branch_handover: a branch employee of the receiving branch confirms the
- *    courier handed the shipment over; generates the delivery_to_recipient code.
- *  - delivery_to_recipient: the assigned courier, or an employee of the
- *    destination branch, confirms final delivery to the recipient.
+ * ONE CODE END-TO-END: the pickup code the sender received at shipment
+ * creation is the only code for the whole first leg. The courier shows
+ * that same code to the branch employee, who verifies it here — no second
+ * "branch handover" code is ever generated. The verification rows are
+ * looked up BY VALUE + shipment (codes are globally unique), and the
+ * pickup row must already be marked verified (the courier really
+ * collected the shipment) before the branch can accept it.
+ *
+ * The delivery_to_recipient code is a different code: it is generated
+ * here at branch handover (and guaranteed again at trip arrival) and is
+ * what the recipient uses for the final delivery.
  *
  * Authorization is role + assignment based (never customer ownership).
  */
@@ -30,6 +37,64 @@ class VerifyShipmentCustodyUseCase
     ) {}
 
     /**
+     * Branch handover: a branch employee of the receiving branch confirms
+     * the courier handed the shipment over, using the SAME pickup code the
+     * sender gave the courier. Generates the delivery_to_recipient code.
+     *
+     * @return array{shipment: Shipment, delivery_confirmation_code: string|null}
+     */
+    public function verifyBranchHandover(User $actor, Shipment $shipment, string $code): array
+    {
+        if (! $this->isEmployeeOfBranch(
+            $actor,
+            $shipment->sender_branch_id ?? $shipment->receiver_branch_id,
+        )) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        /** @var ShipmentVerification|null $verification */
+        $verification = $shipment->verifications()
+            ->where('verification_type', VerificationType::PickupFromCustomer)
+            ->where('code', $code)
+            ->whereNotNull('verified_at')
+            ->first();
+
+        if ($verification === null || $verification->expires_at->isPast()) {
+            throw ValidationException::withMessages([
+                'code' => ['Verification code is invalid or expired.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($shipment): array {
+            $shipment->update(['status' => ShipmentStatus::AtBranch]);
+
+            $shipment->trackingEvents()->create([
+                'status' => ShipmentStatus::AtBranch->value,
+                'title' => 'تم استلام الشحنة في الفرع',
+                'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة من المندوب في الفرع.',
+                'occurred_at' => now(),
+            ]);
+
+            $deliveryCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+            $shipment->verifications()->create([
+                'verification_type' => VerificationType::DeliveryToRecipient,
+                'code' => $deliveryCode,
+                'recipient_phone' => $shipment->recipient_phone,
+                'expires_at' => now()->addDays(7),
+            ]);
+
+            return [
+                'shipment' => $shipment->fresh(['parcels', 'schedule', 'trackingEvents']),
+                'delivery_confirmation_code' => $deliveryCode,
+            ];
+        });
+    }
+
+    /**
+     * Final delivery to the recipient, confirmed with the
+     * delivery_to_recipient code by the assigned courier or an employee
+     * of the destination branch.
+     *
      * @return array{shipment: Shipment, delivery_confirmation_code: string|null}
      */
     public function execute(User $actor, Shipment $shipment, VerificationType $type, string $code): array
@@ -52,27 +117,6 @@ class VerifyShipmentCustodyUseCase
         return DB::transaction(function () use ($shipment, $verification, $type): array {
             $verification->update(['verified_at' => now()]);
 
-            $deliveryCode = null;
-
-            if ($type === VerificationType::BranchHandover) {
-                $shipment->update(['status' => ShipmentStatus::AtBranch]);
-
-                $shipment->trackingEvents()->create([
-                    'status' => ShipmentStatus::AtBranch->value,
-                    'title' => 'تم استلام الشحنة في الفرع',
-                    'description' => 'تم التحقق من رمز التسليم واستلام الشحنة من المندوب في الفرع.',
-                    'occurred_at' => now(),
-                ]);
-
-                $deliveryCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
-                $shipment->verifications()->create([
-                    'verification_type' => VerificationType::DeliveryToRecipient,
-                    'code' => $deliveryCode,
-                    'recipient_phone' => $shipment->recipient_phone,
-                    'expires_at' => now()->addDays(7),
-                ]);
-            }
-
             if ($type === VerificationType::DeliveryToRecipient) {
                 $shipment->update(['status' => ShipmentStatus::Delivered]);
 
@@ -86,7 +130,7 @@ class VerifyShipmentCustodyUseCase
 
             return [
                 'shipment' => $shipment->fresh(['parcels', 'schedule', 'trackingEvents']),
-                'delivery_confirmation_code' => $deliveryCode,
+                'delivery_confirmation_code' => null,
             ];
         });
     }
@@ -94,11 +138,7 @@ class VerifyShipmentCustodyUseCase
     private function authorize(User $actor, Shipment $shipment, VerificationType $type): void
     {
         $authorized = match ($type) {
-            VerificationType::BranchHandover => $this->isEmployeeOfBranch(
-                $actor,
-                $shipment->sender_branch_id ?? $shipment->receiver_branch_id,
-            ),
-            VerificationType::DeliveryToRecipient => $actor->role === UserRole::Courier
+            VerificationType::DeliveryToRecipient => $this->isAssignedDeliveryCourier($actor, $shipment)
                 || $this->isEmployeeOfBranch(
                     $actor,
                     $shipment->receiver_branch_id ?? $shipment->sender_branch_id,
@@ -109,6 +149,22 @@ class VerifyShipmentCustodyUseCase
         if (! $authorized) {
             abort(403, 'This action is unauthorized.');
         }
+    }
+
+    /**
+     * Courier authorization for final delivery. While a shipment has no
+     * assigned delivery courier (the pre-Phase-5 flow) any courier may
+     * confirm the delivery; once a delivery courier is assigned, only
+     * that courier can.
+     */
+    private function isAssignedDeliveryCourier(User $actor, Shipment $shipment): bool
+    {
+        if ($actor->role !== UserRole::Courier) {
+            return false;
+        }
+
+        return $shipment->delivery_courier_id === null
+            || $shipment->delivery_courier_id === $actor->id;
     }
 
     private function isEmployeeOfBranch(User $actor, ?int $branchId): bool

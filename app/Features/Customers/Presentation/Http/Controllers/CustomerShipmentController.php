@@ -35,6 +35,7 @@ class CustomerShipmentController extends Controller
         $counts = [
             'all' => (clone $baseQuery)->count(),
             'pending' => (clone $baseQuery)->where('status', ShipmentStatus::Pending)->count(),
+            'with_pickup_courier' => (clone $baseQuery)->where('status', ShipmentStatus::WithPickupCourier)->count(),
             'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
             'at_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtBranch)->count(),
             'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
