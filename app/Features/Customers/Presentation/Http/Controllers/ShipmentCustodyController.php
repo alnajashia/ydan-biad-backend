@@ -20,6 +20,10 @@ class ShipmentCustodyController extends Controller
         private readonly VerifyShipmentCustodyUseCase $verifyCustody,
     ) {}
 
+    /**
+     * Confirm the branch received a shipment from a courier, using the
+     * SAME pickup code the sender gave the courier (one code end-to-end).
+     */
     public function verifyBranchHandover(VerifyCustodyCodeRequest $request, int $shipment): JsonResponse
     {
         $model = Shipment::query()->find($shipment);
@@ -28,10 +32,9 @@ class ShipmentCustodyController extends Controller
             abort(404);
         }
 
-        $outcome = $this->verifyCustody->execute(
+        $outcome = $this->verifyCustody->verifyBranchHandover(
             $request->user(),
             $model,
-            VerificationType::BranchHandover,
             $request->validated('code'),
         );
 
