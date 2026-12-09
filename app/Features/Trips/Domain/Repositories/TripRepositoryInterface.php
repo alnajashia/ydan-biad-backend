@@ -25,6 +25,12 @@ interface TripRepositoryInterface
     public function findByIdForDriver(int $id, int $driverUserId): ?TripEntity;
 
     /**
+     * A trip touching the branch (as source or destination) — branch staff
+     * (managers, employees, keepers) only ever see their own branch.
+     */
+    public function findByIdForBranch(int $id, int $branchId): ?TripEntity;
+
+    /**
      * @param  array{status?: TripStatus|null, source_branch_id?: int|null, destination_branch_id?: int|null, driver_user_id?: int|null}  $filters
      * @return LengthAwarePaginator<int, TripEntity>
      */
@@ -34,6 +40,13 @@ interface TripRepositoryInterface
      * @return LengthAwarePaginator<int, TripEntity>
      */
     public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator;
+
+    /**
+     * Trips touching the branch (as source or destination), newest first.
+     *
+     * @return LengthAwarePaginator<int, TripEntity>
+     */
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator;
 
     public function tripNumberExists(string $tripNumber): bool;
 

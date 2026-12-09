@@ -22,6 +22,8 @@ final readonly class TripEntity
         public ?int $vehicleId = null,
         public ?DateTimeImmutable $departedAt = null,
         public ?DateTimeImmutable $arrivedAt = null,
+        public ?DateTimeImmutable $otpHandedOverAt = null,
+        public ?DateTimeImmutable $otpReceivedAt = null,
         public ?string $notes = null,
         public int $shipmentsCount = 0,
         public float $totalWeight = 0.0,

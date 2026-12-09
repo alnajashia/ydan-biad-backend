@@ -2,10 +2,13 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Audit\Infrastructure\Persistence\Models\ActivityLog;
 use App\Features\Users\Application\DTOs\LoginDTO;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Validation\ValidationException;
 
 class LoginUserUseCase
@@ -13,6 +16,7 @@ class LoginUserUseCase
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly TokenService $tokens,
+        private readonly ActivityLogger $activity,
     ) {}
 
     /**
@@ -25,17 +29,54 @@ class LoginUserUseCase
         $user = $this->users->findByCredentials($dto->phone, $dto->password);
 
         if ($user === null) {
+            $this->logFailedAttempt($dto->phone->value, 'invalid_credentials');
+
             throw ValidationException::withMessages([
                 'phone' => ['The provided credentials are incorrect.'],
             ]);
         }
 
         if (! $user->canAuthenticate()) {
+            $this->logFailedAttempt($dto->phone->value, 'account_not_active');
+
             throw ValidationException::withMessages([
                 'phone' => ['This account is not active.'],
             ]);
         }
 
+        $userModel = User::query()->find($user->id);
+
+        $this->activity->log($userModel, 'auth.login', $userModel, [], [
+            'phone' => $dto->phone->value,
+        ]);
+
         return ['user' => $user, ...$this->tokens->issuePair($user)];
+    }
+
+    /**
+     * Every failed login is logged (phone only — never the password). Five
+     * failures for the same phone within an hour also raise a
+     * security.suspicious event.
+     */
+    private function logFailedAttempt(string $phone, string $reason): void
+    {
+        $this->activity->log(null, 'auth.login_failed', null, [], [
+            'phone' => $phone,
+            'reason' => $reason,
+        ]);
+
+        $recentFailures = ActivityLog::query()
+            ->where('action', 'auth.login_failed')
+            ->where('created_at', '>=', now()->subHour())
+            ->where('new_values->phone', $phone)
+            ->count();
+
+        if ($recentFailures >= 5) {
+            $this->activity->log(null, 'security.suspicious', null, [], [
+                'phone' => $phone,
+                'failed_attempts' => $recentFailures,
+                'reason' => 'repeated_failed_logins',
+            ]);
+        }
     }
 }
