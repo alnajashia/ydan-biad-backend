@@ -2,8 +2,10 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,7 +21,11 @@ use Illuminate\Validation\ValidationException;
  */
 class CancelHomeDeliveryUseCase
 {
-    public function execute(Shipment $shipment): Shipment
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
+    public function execute(Shipment $shipment, ?User $actor = null): Shipment
     {
         if ($shipment->status !== ShipmentStatus::AwaitingDelivery
             || $shipment->home_delivery_requested_at === null) {
@@ -35,6 +41,12 @@ class CancelHomeDeliveryUseCase
             'home_delivery_requested_at' => null,
             'delivery_courier_id' => null,
             'delivery_assigned_at' => null,
+        ]);
+
+        $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+            'status' => ShipmentStatus::AwaitingDelivery->value,
+        ], [
+            'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
         ]);
 
         $shipment->trackingEvents()->create([
