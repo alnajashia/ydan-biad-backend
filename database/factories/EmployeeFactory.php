@@ -4,8 +4,8 @@ namespace Database\Factories;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
-use App\Features\Employees\Domain\Enums\EmployeeJobTitle;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -45,7 +45,7 @@ class EmployeeFactory extends Factory
                     ],
                 )->id;
             },
-            'job_title' => fake()->randomElement(EmployeeJobTitle::cases()),
+            'job_id' => Job::factory(),
             'employee_number' => fake()->unique()->numerify('EMP-#####'),
         ];
     }
