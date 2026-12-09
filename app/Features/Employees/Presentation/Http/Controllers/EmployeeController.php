@@ -24,19 +24,19 @@ class EmployeeController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $branchId = $request->integer('branch_id') ?: null;
 
-        return EmployeeResource::collection($this->employeeService->paginate($perPage, $branchId));
+        return EmployeeResource::collection($this->employeeService->paginate($request->user(), $perPage, $branchId));
     }
 
     public function store(StoreEmployeeRequest $request): JsonResponse
     {
-        $employee = $this->employeeService->create(CreateEmployeeDTO::toDto($request->validated()));
+        $employee = $this->employeeService->create($request->user(), CreateEmployeeDTO::toDto($request->validated()));
 
         return response()->json(['employee' => new EmployeeResource($employee)], 201);
     }
 
-    public function show(int $employee): JsonResponse
+    public function show(Request $request, int $employee): JsonResponse
     {
-        $entity = $this->employeeService->find($employee);
+        $entity = $this->employeeService->find($request->user(), $employee);
 
         if ($entity === null) {
             abort(404);
@@ -47,20 +47,20 @@ class EmployeeController extends Controller
 
     public function update(UpdateEmployeeRequest $request, int $employee): JsonResponse
     {
-        $entity = $this->employeeService->find($employee);
+        $entity = $this->employeeService->find($request->user(), $employee);
 
         if ($entity === null) {
             abort(404);
         }
 
-        $updated = $this->employeeService->update($employee, UpdateEmployeeDTO::toDto($request->validated()));
+        $updated = $this->employeeService->update($request->user(), $employee, UpdateEmployeeDTO::toDto($request->validated()));
 
         return response()->json(['employee' => new EmployeeResource($updated)]);
     }
 
-    public function destroy(int $employee): JsonResponse
+    public function destroy(Request $request, int $employee): JsonResponse
     {
-        $entity = $this->employeeService->find($employee);
+        $entity = $this->employeeService->find($request->user(), $employee);
 
         if ($entity === null) {
             abort(404);

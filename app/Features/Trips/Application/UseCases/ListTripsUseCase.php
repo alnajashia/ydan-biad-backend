@@ -29,4 +29,15 @@ class ListTripsUseCase
     {
         return $this->trips->paginateForDriver($driverUserId, $perPage, $status);
     }
+
+    /**
+     * Trips touching a branch (as source or destination) — what branch
+     * managers, branch employees and warehouse keepers are allowed to see.
+     *
+     * @return LengthAwarePaginator<int, TripEntity>
+     */
+    public function forBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    {
+        return $this->trips->paginateForBranch($branchId, $perPage, $status);
+    }
 }

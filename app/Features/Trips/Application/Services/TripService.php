@@ -14,6 +14,7 @@ use App\Features\Trips\Application\UseCases\GetTripUseCase;
 use App\Features\Trips\Application\UseCases\ListTripsUseCase;
 use App\Features\Trips\Application\UseCases\UnassignShipmentUseCase;
 use App\Features\Trips\Application\UseCases\UpdateTripUseCase;
+use App\Features\Trips\Application\UseCases\VerifyTripDriverHandoverUseCase;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -31,6 +32,7 @@ class TripService
         private readonly UnassignShipmentUseCase $unassignShipment,
         private readonly DepartTripUseCase $departTrip,
         private readonly ArriveTripUseCase $arriveTrip,
+        private readonly VerifyTripDriverHandoverUseCase $verifyDriverHandover,
         private readonly CancelTripUseCase $cancelTrip,
     ) {}
 
@@ -51,9 +53,22 @@ class TripService
         return $this->listTrips->forDriver($driverUserId, $perPage, $status);
     }
 
+    /**
+     * @return LengthAwarePaginator<int, TripEntity>
+     */
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    {
+        return $this->listTrips->forBranch($branchId, $perPage, $status);
+    }
+
     public function find(int $id): ?TripEntity
     {
         return $this->getTrip->execute($id);
+    }
+
+    public function findForBranch(int $id, int $branchId): ?TripEntity
+    {
+        return $this->getTrip->forBranch($id, $branchId);
     }
 
     public function findForDriver(int $id, int $driverUserId): ?TripEntity
@@ -86,14 +101,22 @@ class TripService
         return $this->unassignShipment->execute($actor, $tripId, $shipmentId);
     }
 
-    public function depart(User $actor, int $tripId): TripEntity
+    /**
+     * @return array{trip: TripEntity, otp_code: string}
+     */
+    public function depart(User $actor, int $tripId): array
     {
         return $this->departTrip->execute($actor, $tripId);
     }
 
-    public function arrive(User $actor, int $tripId): TripEntity
+    public function arrive(User $actor, int $tripId, string $code): TripEntity
     {
-        return $this->arriveTrip->execute($actor, $tripId);
+        return $this->arriveTrip->execute($actor, $tripId, $code);
+    }
+
+    public function verifyDriverHandover(User $actor, int $tripId, string $code): TripEntity
+    {
+        return $this->verifyDriverHandover->execute($actor, $tripId, $code);
     }
 
     public function cancel(User $actor, int $tripId): TripEntity

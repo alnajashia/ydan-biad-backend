@@ -2,6 +2,7 @@
 
 namespace App\Features\Fleet\Infrastructure\Persistence\Models;
 
+use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
 use App\Features\Fleet\Domain\Enums\VehicleType;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -18,11 +19,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'plate_number',
     'status',
     'max_load_kg',
+    'created_by',
+    'updated_by',
 ])]
 class Vehicle extends Model
 {
     /** @use HasFactory<VehicleFactory> */
-    use HasFactory;
+    use HasAuditColumns, HasFactory;
 
     protected static function newFactory(): VehicleFactory
     {

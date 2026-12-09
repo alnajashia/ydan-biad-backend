@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Trips\Application\Support\TripAuthorizer;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
@@ -20,6 +21,7 @@ class CancelTripUseCase
     public function __construct(
         private readonly TripRepositoryInterface $trips,
         private readonly TripAuthorizer $authorizer,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function execute(User $actor, int $tripId): TripEntity
@@ -38,9 +40,15 @@ class CancelTripUseCase
             ]);
         }
 
-        DB::transaction(function () use ($trip): void {
+        DB::transaction(function () use ($trip, $actor): void {
             $trip->shipments()->update(['trip_id' => null]);
             $trip->update(['status' => TripStatus::Cancelled]);
+
+            $this->activity->log($actor, 'trip.cancelled', $trip, [
+                'status' => TripStatus::Scheduled->value,
+            ], [
+                'status' => TripStatus::Cancelled->value,
+            ]);
         });
 
         return $this->trips->findById($trip->id) ?? abort(404);
