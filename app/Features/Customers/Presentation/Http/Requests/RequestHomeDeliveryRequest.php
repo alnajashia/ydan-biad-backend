@@ -30,7 +30,13 @@ class RequestHomeDeliveryRequest extends FormRequest
         return [
             'address_id' => ['nullable', 'integer', Rule::exists('customer_addresses', 'id')],
             'city_id' => ['required_without:address_id', 'integer', Rule::exists('cities', 'id')],
-            'district_id' => ['required_without:address_id', 'integer', Rule::exists('districts', 'id')],
+            'district_id' => [
+                'required_without:address_id',
+                'integer',
+                Rule::exists('districts', 'id')->where(
+                    fn ($query) => $query->where('city_id', $this->input('city_id')),
+                ),
+            ],
             'address_details' => ['required_without:address_id', 'string', 'max:1000'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
