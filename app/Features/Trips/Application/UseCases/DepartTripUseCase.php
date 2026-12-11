@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
@@ -91,13 +92,26 @@ class DepartTripUseCase
                 ]);
             }
 
+            $driverPhone = User::query()->find($trip->driver_user_id)?->phone;
+            $body = "رمز الرحلة: {$otp->value}. أظهر هذا الرمز عند استلام الشحنات من الفرع المصدر وعند تسليمها في فرع الوجهة.";
+
             CustomerNotification::create([
                 'user_id' => $trip->driver_user_id,
                 'shipment_id' => null,
                 'title' => "بدأت الرحلة {$trip->trip_number}",
-                'body' => "رمز الرحلة: {$otp->value}. أظهر هذا الرمز عند استلام الشحنات من الفرع المصدر وعند تسليمها في فرع الوجهة.",
-                'recipient_phone' => User::query()->find($trip->driver_user_id)?->phone,
+                'body' => $body,
+                'recipient_phone' => $driverPhone,
             ]);
+
+            if ($driverPhone !== null && $driverPhone !== '') {
+                SmsMessage::create([
+                    'recipient_phone' => $driverPhone,
+                    'body' => $body,
+                    'purpose' => 'trip_otp',
+                    'user_id' => $trip->driver_user_id,
+                    'status' => 'queued',
+                ]);
+            }
         });
 
         $entity = $this->trips->findById($trip->id) ?? abort(404);

@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\WarehouseTransfer;
@@ -77,13 +78,26 @@ class BulkTransferShipmentsToWarehouseUseCase
         $employeeName = User::query()->find($employee->userId)?->full_name ?? 'موظف الفرع';
 
         foreach ($keeperUserIds as $keeperUserId) {
+            $keeperPhone = User::query()->find($keeperUserId)?->phone;
+            $body = "حوّل الموظف {$employeeName} {$count} شحنة إلى مخزن الفرع. بانتظار تأكيد الاستلام.";
+
             CustomerNotification::create([
                 'user_id' => $keeperUserId,
                 'shipment_id' => null,
                 'title' => 'تحويل شحنات إلى المخزن',
-                'body' => "حوّل الموظف {$employeeName} {$count} شحنة إلى مخزن الفرع. بانتظار تأكيد الاستلام.",
-                'recipient_phone' => User::query()->find($keeperUserId)?->phone,
+                'body' => $body,
+                'recipient_phone' => $keeperPhone,
             ]);
+
+            if ($keeperPhone !== null && $keeperPhone !== '') {
+                SmsMessage::create([
+                    'recipient_phone' => $keeperPhone,
+                    'body' => $body,
+                    'purpose' => 'warehouse_transfer',
+                    'user_id' => $keeperUserId,
+                    'status' => 'queued',
+                ]);
+            }
         }
     }
 }
