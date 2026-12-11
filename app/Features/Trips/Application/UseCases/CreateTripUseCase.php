@@ -2,6 +2,7 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
@@ -47,13 +48,26 @@ class CreateTripUseCase
         // The driver learns of the new trip from this notification (and
         // from their tasks list) — the trip OTP itself is only generated
         // later, at depart.
+        $driverPhone = User::query()->find($trip->driverUserId)?->phone;
+        $body = "تم إسناد الرحلة {$trip->tripNumber} إليك. راجع تفاصيل الرحلة في تطبيق السائق.";
+
         CustomerNotification::create([
             'user_id' => $trip->driverUserId,
             'shipment_id' => null,
             'title' => 'لديك رحلة توصيل جديدة',
-            'body' => "تم إسناد الرحلة {$trip->tripNumber} إليك. راجع تفاصيل الرحلة في تطبيق السائق.",
-            'recipient_phone' => User::query()->find($trip->driverUserId)?->phone,
+            'body' => $body,
+            'recipient_phone' => $driverPhone,
         ]);
+
+        if ($driverPhone !== null && $driverPhone !== '') {
+            SmsMessage::create([
+                'recipient_phone' => $driverPhone,
+                'body' => $body,
+                'purpose' => 'trip_assigned',
+                'user_id' => $trip->driverUserId,
+                'status' => 'queued',
+            ]);
+        }
 
         return $trip;
     }

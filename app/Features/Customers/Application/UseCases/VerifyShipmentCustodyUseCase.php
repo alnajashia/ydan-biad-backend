@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
@@ -92,6 +93,16 @@ class VerifyShipmentCustodyUseCase
                 'recipient_phone' => $shipment->recipient_phone,
                 'expires_at' => now()->addDays(7),
             ]);
+
+            if ($shipment->recipient_phone !== null && $shipment->recipient_phone !== '') {
+                SmsMessage::create([
+                    'recipient_phone' => $shipment->recipient_phone,
+                    'body' => "رمز استلام الشحنة #{$shipment->tracking_number} في يداً بيد هو: {$deliveryCode}",
+                    'purpose' => 'delivery_otp',
+                    'shipment_id' => $shipment->id,
+                    'status' => 'queued',
+                ]);
+            }
 
             return [
                 'shipment' => $shipment->fresh(['parcels', 'schedule', 'trackingEvents']),

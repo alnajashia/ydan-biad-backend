@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
@@ -81,6 +82,13 @@ class SendPhoneVerificationCodeUseCase
             'token_expires_at' => null,
         ]);
         $record->save();
+
+        SmsMessage::create([
+            'recipient_phone' => $phone->value,
+            'body' => "رمز التحقق لحسابك في يداً بيد هو: {$code}",
+            'purpose' => 'phone_verification',
+            'status' => 'queued',
+        ]);
 
         $this->activity->log(null, 'phone.code_sent', null, [], [
             'phone' => $phone->value,

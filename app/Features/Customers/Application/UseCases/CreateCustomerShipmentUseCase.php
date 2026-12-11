@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
@@ -130,13 +131,26 @@ class CreateCustomerShipmentUseCase
                 'expires_at' => now()->addDays(3),
             ]);
 
+            $body = "تم استلام طلب الشحنة للمستلم {$shipment->recipient_name}. رمز التحقق عند الاستلام: {$pickupCode}";
+
             CustomerNotification::create([
                 'user_id' => $user->id,
                 'shipment_id' => $shipment->id,
                 'title' => "تم إنشاء الشحنة #{$shipment->tracking_number}",
-                'body' => "تم استلام طلب الشحنة للمستلم {$shipment->recipient_name}. رمز التحقق عند الاستلام: {$pickupCode}",
+                'body' => $body,
                 'recipient_phone' => $user->phone,
             ]);
+
+            if ($user->phone !== null && $user->phone !== '') {
+                SmsMessage::create([
+                    'recipient_phone' => $user->phone,
+                    'body' => $body,
+                    'purpose' => 'shipment_pickup_otp',
+                    'shipment_id' => $shipment->id,
+                    'user_id' => $user->id,
+                    'status' => 'queued',
+                ]);
+            }
 
             return $shipment->load(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch']);
         });

@@ -2,6 +2,8 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
+use App\Features\Users\Infrastructure\Persistence\Models\User;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use Illuminate\Support\Facades\Hash;
 
@@ -29,6 +31,17 @@ class SendPhoneOtpUseCase
             'verification_code_sent_at' => $now,
             'verification_code_expires_at' => $expiresAt,
         ]);
+
+        $userPhone = User::query()->find($userId)?->phone;
+        if ($userPhone !== null && $userPhone !== '') {
+            SmsMessage::create([
+                'recipient_phone' => $userPhone,
+                'body' => "رمز التحقق لرقم هاتفك في يداً بيد هو: {$plainCode}",
+                'purpose' => 'customer_phone_otp',
+                'user_id' => $userId,
+                'status' => 'queued',
+            ]);
+        }
 
         $result = ['expires_at' => $expiresAt->toAtomString()];
 
