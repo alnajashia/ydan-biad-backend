@@ -20,6 +20,8 @@ final class CustomerMapper
             district: $customer->district,
             cityId: $customer->city_id,
             districtId: $customer->district_id,
+            cityCode: $customer->cityRef?->code,
+            districtCode: $customer->districtRef?->code,
             currentAddress: $customer->current_address,
             latitude: $customer->latitude !== null ? (float) $customer->latitude : null,
             longitude: $customer->longitude !== null ? (float) $customer->longitude : null,

@@ -17,6 +17,8 @@ final readonly class CustomerEntity
         public ?string $district = null,
         public ?int $cityId = null,
         public ?int $districtId = null,
+        public ?string $cityCode = null,
+        public ?string $districtCode = null,
         public ?string $currentAddress = null,
         public ?float $latitude = null,
         public ?float $longitude = null,
@@ -33,6 +35,6 @@ final readonly class CustomerEntity
     {
         return $this->phoneVerificationCode !== null
             && $this->verificationCodeExpiresAt !== null
-            && $this->verificationCodeExpiresAt > new DateTimeImmutable();
+            && $this->verificationCodeExpiresAt > new DateTimeImmutable;
     }
 }

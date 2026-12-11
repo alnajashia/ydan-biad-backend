@@ -14,6 +14,7 @@ final class DistrictMapper
             cityId: $district->city_id,
             nameAr: $district->name_ar,
             nameEn: $district->name_en,
+            code: $district->code,
             createdAt: $district->created_at?->toDateTimeImmutable(),
             updatedAt: $district->updated_at?->toDateTimeImmutable(),
         );

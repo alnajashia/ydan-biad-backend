@@ -8,6 +8,7 @@ final readonly class CreateDistrictDTO
         public int $cityId,
         public string $nameAr,
         public ?string $nameEn,
+        public ?string $code = null,
     ) {}
 
     /**
@@ -19,6 +20,7 @@ final readonly class CreateDistrictDTO
             cityId: (int) $data['city_id'],
             nameAr: $data['name_ar'],
             nameEn: $data['name_en'] ?? null,
+            code: $data['code'] ?? null,
         );
     }
 
@@ -31,6 +33,7 @@ final readonly class CreateDistrictDTO
             'city_id' => $this->cityId,
             'name_ar' => $this->nameAr,
             'name_en' => $this->nameEn,
+            'code' => $this->code,
         ], static fn (mixed $v): bool => $v !== null);
     }
 }

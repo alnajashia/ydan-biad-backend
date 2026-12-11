@@ -86,6 +86,48 @@ test('a city with branches cannot be deleted', function () {
     $this->assertDatabaseHas('cities', ['id' => $city->id]);
 });
 
+test('an admin can create a district with a code, and codes are unique per city', function () {
+    $city = City::create(['name_ar' => 'صنعاء', 'name_en' => 'Sanaa', 'code' => 'sanaa']);
+    $otherCity = City::create(['name_ar' => 'تعز', 'name_en' => 'Taiz', 'code' => 'taiz']);
+
+    $created = $this->postJson('/api/districts', [
+        'city_id' => $city->id,
+        'name_ar' => 'معين',
+        'name_en' => 'Maeen',
+        'code' => 'maeen',
+    ])->assertCreated()
+        ->assertJsonPath('district.code', 'maeen')
+        ->json('district');
+
+    $this->getJson("/api/districts/{$created['id']}")->assertOk()->assertJsonPath('district.code', 'maeen');
+
+    // Same code in the same city is rejected.
+    $this->postJson('/api/districts', [
+        'city_id' => $city->id,
+        'name_ar' => 'أخرى',
+        'code' => 'maeen',
+    ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+    // Same code in a different city is allowed (codes are unique per city).
+    $this->postJson('/api/districts', [
+        'city_id' => $otherCity->id,
+        'name_ar' => 'معين',
+        'code' => 'maeen',
+    ])->assertCreated();
+
+    // Codes with spaces or capitals are rejected.
+    $this->postJson('/api/districts', [
+        'city_id' => $city->id,
+        'name_ar' => 'ثالثة',
+        'code' => 'Maeen District',
+    ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+    // Code can be updated.
+    $this->patchJson("/api/districts/{$created['id']}", ['code' => 'maeen_city'])
+        ->assertOk()
+        ->assertJsonPath('district.code', 'maeen_city');
+});
+
 test('an admin can manage districts within a city', function () {
     $city = City::create(['name_ar' => 'صنعاء', 'name_en' => 'Sanaa']);
     $otherCity = City::create(['name_ar' => 'تعز', 'name_en' => 'Taiz']);

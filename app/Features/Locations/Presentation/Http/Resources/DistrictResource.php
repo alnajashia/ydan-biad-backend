@@ -17,6 +17,7 @@ class DistrictResource extends JsonResource
             'city_id' => $this->cityId,
             'name_ar' => $this->nameAr,
             'name_en' => $this->nameEn,
+            'code' => $this->code,
             'created_at' => $this->createdAt?->format(DATE_ATOM),
             'updated_at' => $this->updatedAt?->format(DATE_ATOM),
         ];
