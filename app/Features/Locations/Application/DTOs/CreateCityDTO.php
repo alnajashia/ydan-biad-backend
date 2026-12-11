@@ -7,6 +7,7 @@ final readonly class CreateCityDTO
     public function __construct(
         public string $nameAr,
         public string $nameEn,
+        public ?string $code = null,
     ) {}
 
     /**
@@ -17,6 +18,7 @@ final readonly class CreateCityDTO
         return new self(
             nameAr: $data['name_ar'],
             nameEn: $data['name_en'],
+            code: $data['code'] ?? null,
         );
     }
 
@@ -28,6 +30,7 @@ final readonly class CreateCityDTO
         return [
             'name_ar' => $this->nameAr,
             'name_en' => $this->nameEn,
+            'code' => $this->code,
         ];
     }
 }

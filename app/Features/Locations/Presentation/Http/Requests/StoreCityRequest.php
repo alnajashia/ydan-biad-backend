@@ -20,6 +20,7 @@ class StoreCityRequest extends FormRequest
         return [
             'name_ar' => ['required', 'string', 'max:255', Rule::unique('cities', 'name_ar')],
             'name_en' => ['required', 'string', 'max:255', Rule::unique('cities', 'name_en')],
+            'code' => ['nullable', 'string', 'max:32', 'regex:/^[a-z0-9_]+$/', Rule::unique('cities', 'code')],
         ];
     }
 }

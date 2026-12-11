@@ -14,6 +14,26 @@ beforeEach(function () {
     Sanctum::actingAs($this->admin);
 });
 
+test('an admin can create a city with a code, and codes must be unique snake_case', function () {
+    $created = $this->postJson('/api/cities', [
+        'name_ar' => 'عدن',
+        'name_en' => 'Aden',
+        'code' => 'aden',
+    ])->assertCreated()
+        ->assertJsonPath('city.code', 'aden')
+        ->json('city');
+
+    $this->getJson("/api/cities/{$created['id']}")->assertOk()->assertJsonPath('city.code', 'aden');
+
+    // Duplicate code is rejected.
+    $this->postJson('/api/cities', ['name_ar' => 'أخرى', 'name_en' => 'Other', 'code' => 'aden'])
+        ->assertUnprocessable()->assertJsonValidationErrors('code');
+
+    // Codes with spaces or capitals are rejected.
+    $this->postJson('/api/cities', ['name_ar' => 'ثالثة', 'name_en' => 'Third', 'code' => 'Al Hudaydah'])
+        ->assertUnprocessable()->assertJsonValidationErrors('code');
+});
+
 test('an admin can create, list, show, update, and delete a city', function () {
     $created = $this->postJson('/api/cities', [
         'name_ar' => 'عدن',

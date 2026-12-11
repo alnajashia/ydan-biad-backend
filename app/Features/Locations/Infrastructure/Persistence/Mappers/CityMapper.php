@@ -13,6 +13,7 @@ final class CityMapper
             id: $city->id,
             nameAr: $city->name_ar,
             nameEn: $city->name_en,
+            code: $city->code,
             createdAt: $city->created_at?->toDateTimeImmutable(),
             updatedAt: $city->updated_at?->toDateTimeImmutable(),
         );

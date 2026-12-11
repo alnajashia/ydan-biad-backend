@@ -32,6 +32,14 @@ class UpdateCityRequest extends FormRequest
                 'max:255',
                 Rule::unique('cities', 'name_en')->ignore($cityId),
             ],
+            'code' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:32',
+                'regex:/^[a-z0-9_]+$/',
+                Rule::unique('cities', 'code')->ignore($cityId),
+            ],
         ];
     }
 }

@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             'user_id' => $user->id,
         ]);
 
+        $this->call(YemenGovernoratesSeeder::class);
         $this->call(BranchScheduleSeeder::class);
     }
 }
