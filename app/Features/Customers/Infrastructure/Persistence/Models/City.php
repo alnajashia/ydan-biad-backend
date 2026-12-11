@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name_ar', 'name_en'])]
+#[Fillable(['name_ar', 'name_en', 'code'])]
 class City extends Model
 {
     public function districts(): HasMany

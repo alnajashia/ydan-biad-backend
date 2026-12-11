@@ -10,6 +10,7 @@ final readonly class CityEntity
         public ?int $id,
         public string $nameAr,
         public string $nameEn,
+        public ?string $code = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {}
