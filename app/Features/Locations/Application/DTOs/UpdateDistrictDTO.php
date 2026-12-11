@@ -8,6 +8,7 @@ final readonly class UpdateDistrictDTO
         public ?int $cityId = null,
         public ?string $nameAr = null,
         public ?string $nameEn = null,
+        public ?string $code = null,
     ) {}
 
     /**
@@ -19,6 +20,7 @@ final readonly class UpdateDistrictDTO
             cityId: isset($data['city_id']) ? (int) $data['city_id'] : null,
             nameAr: $data['name_ar'] ?? null,
             nameEn: $data['name_en'] ?? null,
+            code: $data['code'] ?? null,
         );
     }
 
@@ -31,6 +33,7 @@ final readonly class UpdateDistrictDTO
             'city_id' => $this->cityId,
             'name_ar' => $this->nameAr,
             'name_en' => $this->nameEn,
+            'code' => $this->code,
         ], static fn (mixed $v): bool => $v !== null);
     }
 }

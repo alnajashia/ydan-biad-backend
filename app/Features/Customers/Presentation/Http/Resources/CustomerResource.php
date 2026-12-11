@@ -24,6 +24,8 @@ class CustomerResource extends JsonResource
             'district' => $this->district,
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
+            'city_code' => $this->cityCode,
+            'district_code' => $this->districtCode,
             'current_address' => $this->currentAddress,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,

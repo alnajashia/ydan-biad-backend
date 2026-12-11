@@ -11,6 +11,7 @@ final readonly class DistrictEntity
         public int $cityId,
         public string $nameAr,
         public ?string $nameEn,
+        public ?string $code = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {}

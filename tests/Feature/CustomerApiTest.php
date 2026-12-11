@@ -1,10 +1,14 @@
 <?php
 
 use App\Features\Customers\Domain\Enums\VerificationType;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Database\Seeders\CustomerReferenceSeeder;
+use Database\Seeders\YemenDistrictsSeeder;
+use Database\Seeders\YemenGovernoratesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 
@@ -34,6 +38,32 @@ test('an authenticated customer can view and update their profile', function () 
         'latitude' => 15.3694,
         'longitude' => 44.1910,
     ])->assertOk()->assertJsonPath('customer.city', 'صنعاء');
+});
+
+test('the customer profile returns city and district codes for IF checks', function () {
+    $this->seed(YemenGovernoratesSeeder::class);
+    $this->seed(YemenDistrictsSeeder::class);
+
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    // Creates the customer row.
+    $this->getJson('/api/customer/profile')->assertOk();
+
+    $sanaa = City::query()->where('code', 'sanaa')->firstOrFail();
+    $hamdan = District::query()->where('code', 'hamdan')->where('city_id', $sanaa->id)->firstOrFail();
+
+    Customer::query()->where('user_id', $user->id)->update([
+        'city' => 'صنعاء',
+        'district' => 'همدان',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
+    ]);
+
+    $this->getJson('/api/customer/profile')
+        ->assertOk()
+        ->assertJsonPath('customer.city_code', 'sanaa')
+        ->assertJsonPath('customer.district_code', 'hamdan');
 });
 
 test('a customer can request and verify a phone OTP', function () {

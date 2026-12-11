@@ -26,6 +26,13 @@ class StoreDistrictRequest extends FormRequest
                 Rule::unique('districts', 'name_ar')->where('city_id', $this->input('city_id')),
             ],
             'name_en' => ['nullable', 'string', 'max:255'],
+            'code' => [
+                'nullable',
+                'string',
+                'max:32',
+                'regex:/^[a-z0-9_]+$/',
+                Rule::unique('districts', 'code')->where('city_id', $this->input('city_id')),
+            ],
         ];
     }
 }
