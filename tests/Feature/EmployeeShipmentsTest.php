@@ -242,7 +242,7 @@ test('transferring a missing shipment is a 404 and profile-less employees are re
 test('an employee creates a shipment for a walk-in customer with the customer flow price', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
-    $destination->update(['delivery_price' => 300]);
+    $source->update(['delivery_price' => 300]);
 
     ShippingPrice::query()->create([
         'source_city_id' => $source->city_id,

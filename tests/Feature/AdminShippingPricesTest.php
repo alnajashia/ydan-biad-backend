@@ -127,15 +127,15 @@ test('shipment totals follow the admin-managed per-kg pricing formula', function
     // 1000 + 200 × 3kg + 0 delivery fee = 1600
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(1600.0);
 
-    // The receiver branch delivery fee is added on top: 1000 + 600 + 500 = 2100
+    // The sender branch delivery fee is added on top: 1000 + 600 + 500 = 2100
     Sanctum::actingAs($this->admin);
-    $this->patchJson("/api/branches/{$receiver->id}", ['delivery_price' => 500])->assertOk();
+    $this->patchJson("/api/branches/{$sender->id}", ['delivery_price' => 500])->assertOk();
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(2100.0);
 
     // Changing the admin per-kg rate changes new shipment totals: 1000 + 300 × 3 + 0 = 1900
     Sanctum::actingAs($this->admin);
     $this->patchJson("/api/prices/{$price['id']}", ['price_per_kg' => 300])->assertOk();
-    $this->patchJson("/api/branches/{$receiver->id}", ['delivery_price' => 0])->assertOk();
+    $this->patchJson("/api/branches/{$sender->id}", ['delivery_price' => 0])->assertOk();
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(1900.0);
 });
 
