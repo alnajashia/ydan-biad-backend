@@ -6,8 +6,8 @@ final readonly class CreateCustomerAddressDTO
 {
     public function __construct(
         public string $label,
-        public string $city,
-        public ?string $district,
+        public int $cityId,
+        public ?int $districtId,
         public string $addressLine,
         public ?float $latitude = null,
         public ?float $longitude = null,
@@ -21,8 +21,8 @@ final readonly class CreateCustomerAddressDTO
     {
         return new self(
             label: $data['label'] ?? 'المنزل',
-            city: $data['city'],
-            district: $data['district'] ?? null,
+            cityId: (int) $data['city_id'],
+            districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             addressLine: $data['address_line'],
             latitude: isset($data['latitude']) ? (float) $data['latitude'] : null,
             longitude: isset($data['longitude']) ? (float) $data['longitude'] : null,
@@ -37,8 +37,8 @@ final readonly class CreateCustomerAddressDTO
     {
         return [
             'label' => $this->label,
-            'city' => $this->city,
-            'district' => $this->district,
+            'city_id' => $this->cityId,
+            'district_id' => $this->districtId,
             'address_line' => $this->addressLine,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,

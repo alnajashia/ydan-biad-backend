@@ -15,6 +15,7 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
     public function listForCustomer(int $customerId): array
     {
         return CustomerAddress::query()
+            ->with(['city', 'district'])
             ->where('customer_id', $customerId)
             ->orderByDesc('is_default')
             ->latest()
@@ -26,6 +27,7 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
     public function findByIdForCustomer(int $addressId, int $customerId): ?CustomerAddressEntity
     {
         $model = CustomerAddress::query()
+            ->with(['city', 'district'])
             ->where('id', $addressId)
             ->where('customer_id', $customerId)
             ->first();
@@ -48,6 +50,7 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
             ...$data,
             'customer_id' => $customerId,
         ]);
+        $model->loadMissing(['city', 'district']);
 
         return CustomerAddressMapper::toEntity($model);
     }
@@ -75,6 +78,7 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
 
         $model->update($data);
         $model->refresh();
+        $model->loadMissing(['city', 'district']);
 
         return CustomerAddressMapper::toEntity($model);
     }

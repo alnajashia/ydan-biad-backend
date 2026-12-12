@@ -84,16 +84,28 @@ test('a customer can request and verify a phone OTP', function () {
 });
 
 test('a customer can manage saved addresses', function () {
+    $city = City::query()->create(['name_ar' => 'تعز', 'name_en' => 'Taiz', 'code' => 'taiz']);
+    $district = District::query()->create([
+        'city_id' => $city->id,
+        'name_ar' => 'القاهرة',
+        'name_en' => 'Al Qahirah',
+        'code' => 'al_qahirah',
+    ]);
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
     $created = $this->postJson('/api/customer/addresses', [
         'label' => 'المنزل',
-        'city' => 'تعز',
-        'district' => 'القاهرة',
+        'city_id' => $city->id,
+        'district_id' => $district->id,
         'address_line' => 'شارع جمال',
         'is_default' => true,
     ])->assertCreated()->json('address');
+
+    expect($created['city_id'])->toBe($city->id)
+        ->and($created['district_id'])->toBe($district->id)
+        ->and($created['city_code'])->toBe('taiz')
+        ->and($created['district_code'])->toBe('al_qahirah');
 
     $this->getJson('/api/customer/addresses')
         ->assertOk()
