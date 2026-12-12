@@ -55,7 +55,13 @@ class EloquentDistrictRepository implements DistrictRepositoryInterface
      */
     public function paginate(int $perPage = 15, ?int $cityId = null): LengthAwarePaginator
     {
-        $query = District::query()->latest();
+        // Stable order (grouped by city, then id). The previous
+        // `latest()` ordered by `created_at DESC`; the seeder inserts
+        // all 333 districts within the same second, so ties made the
+        // first page an arbitrary mix and a city filter applied
+        // client-side over that page showed 0 districts for some
+        // cities (e.g. Taiz) and a few for others (e.g. Al Hudaydah).
+        $query = District::query()->orderBy('city_id')->orderBy('id');
 
         if ($cityId !== null) {
             $query->where('city_id', $cityId);
