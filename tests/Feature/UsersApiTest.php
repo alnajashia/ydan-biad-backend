@@ -1,7 +1,11 @@
 <?php
 
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Database\Seeders\YemenDistrictsSeeder;
+use Database\Seeders\YemenGovernoratesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -116,6 +120,12 @@ test('an authenticated admin can manage users and customers', function () {
     Storage::fake('public');
     Sanctum::actingAs(User::factory()->admin()->create());
 
+    $this->seed(YemenGovernoratesSeeder::class);
+    $this->seed(YemenDistrictsSeeder::class);
+
+    $sanaa = City::query()->where('code', 'sanaa')->firstOrFail();
+    $hamdan = District::query()->where('code', 'hamdan')->where('city_id', $sanaa->id)->firstOrFail();
+
     $created = $this->post('/api/users', [
         'full_name' => 'Managed User',
         'phone' => '777999888',
@@ -139,14 +149,15 @@ test('an authenticated admin can manage users and customers', function () {
 
     $customer = $this->postJson('/api/customers', [
         'user_id' => $created['id'],
-        'city' => 'Sanaa',
-        'district' => 'Al-Sabeen',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
         'latitude' => 15.3694,
         'longitude' => 44.1910,
     ])->assertCreated()->json('customer');
 
     $this->getJson("/api/customers/{$customer['id']}")->assertOk()
-        ->assertJsonPath('customer.city', 'Sanaa');
+        ->assertJsonPath('customer.city_id', $sanaa->id)
+        ->assertJsonPath('customer.city_code', 'sanaa');
 
     $this->deleteJson("/api/customers/{$customer['id']}")->assertOk();
     $this->deleteJson("/api/users/{$created['id']}")->assertOk();

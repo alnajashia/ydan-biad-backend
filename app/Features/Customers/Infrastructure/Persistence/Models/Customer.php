@@ -16,8 +16,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'phone_verified_at',
     'verification_code_sent_at',
     'verification_code_expires_at',
-    'city',
-    'district',
     'city_id',
     'district_id',
     'current_address',

@@ -13,8 +13,6 @@ final readonly class CustomerEntity
         public ?DateTimeImmutable $phoneVerifiedAt = null,
         public ?DateTimeImmutable $verificationCodeSentAt = null,
         public ?DateTimeImmutable $verificationCodeExpiresAt = null,
-        public ?string $city = null,
-        public ?string $district = null,
         public ?int $cityId = null,
         public ?int $districtId = null,
         public ?string $cityCode = null,

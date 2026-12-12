@@ -51,8 +51,6 @@ class RegisterRequest extends FormRequest
             )],
             'residence_address' => ['nullable', 'string', 'max:1000'],
             // Optional customer address fields from Flutter AddressScreen
-            'city' => ['nullable', 'string', 'max:255'],
-            'district' => ['nullable', 'string', 'max:255'],
             'current_address' => ['nullable', 'string', 'max:1000'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],

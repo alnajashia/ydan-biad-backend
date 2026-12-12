@@ -16,8 +16,6 @@ final class CustomerMapper
             phoneVerifiedAt: $customer->phone_verified_at?->toDateTimeImmutable(),
             verificationCodeSentAt: $customer->verification_code_sent_at?->toDateTimeImmutable(),
             verificationCodeExpiresAt: $customer->verification_code_expires_at?->toDateTimeImmutable(),
-            city: $customer->city,
-            district: $customer->district,
             cityId: $customer->city_id,
             districtId: $customer->district_id,
             cityCode: $customer->cityRef?->code,

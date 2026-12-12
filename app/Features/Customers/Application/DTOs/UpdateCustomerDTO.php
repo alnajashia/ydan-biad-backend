@@ -5,8 +5,6 @@ namespace App\Features\Customers\Application\DTOs;
 final readonly class UpdateCustomerDTO
 {
     public function __construct(
-        public ?string $city = null,
-        public ?string $district = null,
         public ?int $cityId = null,
         public ?int $districtId = null,
         public ?string $currentAddress = null,
@@ -20,8 +18,6 @@ final readonly class UpdateCustomerDTO
     public static function toDto(array $data): self
     {
         return new self(
-            city: $data['city'] ?? null,
-            district: $data['district'] ?? null,
             cityId: isset($data['city_id']) ? (int) $data['city_id'] : null,
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             currentAddress: $data['current_address'] ?? null,
@@ -36,8 +32,6 @@ final readonly class UpdateCustomerDTO
     public function toPersistenceArray(): array
     {
         return array_filter([
-            'city' => $this->city,
-            'district' => $this->district,
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
             'current_address' => $this->currentAddress,
