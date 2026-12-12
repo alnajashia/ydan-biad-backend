@@ -247,7 +247,6 @@ test('an employee creates a shipment for a walk-in customer with the customer fl
     ShippingPrice::query()->create([
         'source_city_id' => $source->city_id,
         'destination_city_id' => $destination->city_id,
-        'price' => 1000,
         'price_per_kg' => 200,
     ]);
 
@@ -296,8 +295,8 @@ test('an employee creates a shipment for a walk-in customer with the customer fl
         ->assertJsonPath('shipment.created_by_employee_id', $employee->id)
         ->json('shipment');
 
-    // Price parity: route 1000 + 200/kg × 2kg + branch delivery fee 300.
-    expect((float) $created['total_price'])->toBe(1700.0)
+    // Price parity: 200/kg × 2kg + sender branch home-pickup fee 300 = 700.
+    expect((float) $created['total_price'])->toBe(700.0)
         ->and((float) $created['total_price'])->toBe((float) $customerFlowPrice);
 
     $shipment = Shipment::query()->findOrFail($created['id']);

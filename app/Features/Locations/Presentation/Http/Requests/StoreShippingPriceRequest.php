@@ -26,8 +26,7 @@ class StoreShippingPriceRequest extends FormRequest
                     ->where('destination_city_id', $this->input('destination_city_id')),
             ],
             'destination_city_id' => ['required', 'integer', Rule::exists('cities', 'id')],
-            'price' => ['required', 'numeric', 'min:0'],
-            'price_per_kg' => ['nullable', 'numeric', 'min:0'],
+            'price_per_kg' => ['required', 'numeric', 'min:0'],
         ];
     }
 }

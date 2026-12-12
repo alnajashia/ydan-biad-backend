@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['source_city_id', 'destination_city_id', 'price', 'price_per_kg',
+#[Fillable(['source_city_id', 'destination_city_id', 'price_per_kg',
     'created_by',
     'updated_by', ])]
 class ShippingPrice extends Model
@@ -30,7 +30,6 @@ class ShippingPrice extends Model
     protected function casts(): array
     {
         return [
-            'price' => 'float',
             'price_per_kg' => 'float',
         ];
     }
