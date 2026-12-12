@@ -12,10 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'user_id',
-    'phone_verification_code',
     'phone_verified_at',
-    'verification_code_sent_at',
-    'verification_code_expires_at',
     'city_id',
     'district_id',
     'current_address',
@@ -64,8 +61,6 @@ class Customer extends Model
     {
         return [
             'phone_verified_at' => 'datetime',
-            'verification_code_sent_at' => 'datetime',
-            'verification_code_expires_at' => 'datetime',
             'latitude' => 'float',
             'longitude' => 'float',
         ];
