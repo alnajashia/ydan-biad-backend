@@ -24,8 +24,6 @@ class StoreCustomerRequest extends FormRequest
                 Rule::exists('users', 'id'),
                 Rule::unique('customers', 'user_id'),
             ],
-            'city' => ['nullable', 'string', 'max:255'],
-            'district' => ['nullable', 'string', 'max:255'],
             'city_id' => ['nullable', 'integer', Rule::exists('cities', 'id')],
             'district_id' => ['nullable', 'integer', Rule::exists('districts', 'id')],
             'current_address' => ['nullable', 'string', 'max:1000'],

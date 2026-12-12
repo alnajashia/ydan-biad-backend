@@ -4,35 +4,57 @@ namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Domain\Entities\CustomerEntity;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
+use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class VerifyPhoneOtpUseCase
 {
+    public const MAX_ATTEMPTS = 5;
+
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
     ) {}
 
     public function execute(int $userId, string $code): CustomerEntity
     {
-        $customer = $this->customers->findByUserId($userId);
+        $userPhone = User::query()->find($userId)?->phone;
 
-        if ($customer === null || ! $customer->hasActiveOtp()) {
+        $record = $userPhone !== null
+            ? PhoneVerification::query()->where('phone', $userPhone)->first()
+            : null;
+
+        if ($record === null || $record->isCodeExpired()) {
             throw ValidationException::withMessages([
                 'code' => ['Verification code is expired or not requested.'],
             ]);
         }
 
-        if (! Hash::check($code, (string) $customer->phoneVerificationCode)) {
+        if ($record->attempts >= self::MAX_ATTEMPTS) {
+            throw ValidationException::withMessages([
+                'code' => ['Too many incorrect attempts. Please request a new code.'],
+            ]);
+        }
+
+        if (! Hash::check($code, $record->code_hash)) {
+            $record->increment('attempts');
+
             throw ValidationException::withMessages([
                 'code' => ['The verification code is invalid.'],
             ]);
         }
 
+        // Single-use: expire the code immediately and mark the phone verified.
+        $record->update([
+            'verified_at' => now(),
+            'expires_at' => now(),
+        ]);
+
+        $customer = $this->customers->findOrCreateForUser($userId);
+
         return $this->customers->update($customer->id, [
-            'phone_verification_code' => null,
             'phone_verified_at' => now(),
-            'verification_code_expires_at' => null,
         ]);
     }
 }

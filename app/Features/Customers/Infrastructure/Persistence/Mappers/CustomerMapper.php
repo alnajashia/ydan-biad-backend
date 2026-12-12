@@ -12,12 +12,7 @@ final class CustomerMapper
         return new CustomerEntity(
             id: $customer->id,
             userId: $customer->user_id,
-            phoneVerificationCode: $customer->phone_verification_code,
             phoneVerifiedAt: $customer->phone_verified_at?->toDateTimeImmutable(),
-            verificationCodeSentAt: $customer->verification_code_sent_at?->toDateTimeImmutable(),
-            verificationCodeExpiresAt: $customer->verification_code_expires_at?->toDateTimeImmutable(),
-            city: $customer->city,
-            district: $customer->district,
             cityId: $customer->city_id,
             districtId: $customer->district_id,
             cityCode: $customer->cityRef?->code,
