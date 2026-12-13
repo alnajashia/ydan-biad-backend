@@ -136,3 +136,28 @@ test('a branch referenced by a shipment cannot be deleted', function () {
 
     $this->assertDatabaseHas('branches', ['id' => $branch->id]);
 });
+
+test('a branch can be suspended and suspended branches stay out of the public list', function () {
+    Sanctum::actingAs($this->admin);
+
+    $created = $this->postJson('/api/branches', [
+        'name' => 'فرع صنعاء - موقوف',
+        'status' => 'suspended',
+        'city_id' => $this->city->id,
+        'district_id' => $this->district->id,
+    ])->assertCreated()
+        ->assertJsonPath('branch.status', 'suspended')
+        ->json('branch');
+
+    $this->getJson('/api/branches?status=suspended')->assertOk()->assertJsonCount(1, 'data');
+
+    // A suspended branch can be reactivated.
+    $this->patchJson("/api/branches/{$created['id']}", ['status' => 'active'])
+        ->assertOk()
+        ->assertJsonPath('branch.status', 'active');
+
+    $this->patchJson("/api/branches/{$created['id']}", ['status' => 'suspended'])->assertOk();
+
+    // Suspended branches never appear in the public reference list.
+    $this->getJson('/api/customer/reference/branches')->assertOk()->assertJsonCount(0, 'data');
+});
