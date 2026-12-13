@@ -83,6 +83,7 @@ class RequestHomeDeliveryUseCase
     private function snapshotFromSavedAddress(Shipment $shipment, int $addressId): array
     {
         $address = CustomerAddress::query()
+            ->with(['city', 'district'])
             ->where('id', $addressId)
             ->where('customer_id', $shipment->customer_id)
             ->first();
@@ -97,8 +98,10 @@ class RequestHomeDeliveryUseCase
             'source' => 'saved',
             'address_id' => $address->id,
             'label' => $address->label,
-            'city' => $address->city,
-            'district' => $address->district,
+            'city_id' => $address->city_id,
+            'district_id' => $address->district_id,
+            'city' => $address->city?->name_ar,
+            'district' => $address->district?->name_ar,
             'address_details' => $address->address_line,
             'latitude' => $address->latitude,
             'longitude' => $address->longitude,

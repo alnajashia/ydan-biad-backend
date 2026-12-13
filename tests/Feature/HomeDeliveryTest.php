@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
@@ -46,11 +47,17 @@ function homeDeliveryShipment(
 
 function homeDeliveryAddress(Customer $customer): CustomerAddress
 {
+    $city = City::query()->firstOrCreate(['name_ar' => 'عدن'], ['name_en' => 'Aden']);
+    $district = District::query()->firstOrCreate(
+        ['city_id' => $city->id, 'name_ar' => 'التواهي'],
+        ['name_en' => 'Al Tawahi'],
+    );
+
     return CustomerAddress::query()->create([
         'customer_id' => $customer->id,
         'label' => 'المنزل',
-        'city' => 'عدن',
-        'district' => 'التواهي',
+        'city_id' => $city->id,
+        'district_id' => $district->id,
         'address_line' => 'شارع الملكة أروى، عمارة النور، شقة 4',
         'latitude' => 12.7855,
         'longitude' => 45.0187,
@@ -365,11 +372,16 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
     expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
 
     // 4. The customer asks for home delivery to a saved address.
+    $district = District::query()->create([
+        'city_id' => $destination->city_id,
+        'name_ar' => 'التواهي',
+        'name_en' => 'Al Tawahi',
+    ]);
     $address = CustomerAddress::query()->create([
         'customer_id' => $shipment->customer_id,
         'label' => 'المنزل',
-        'city' => 'عدن',
-        'district' => 'التواهي',
+        'city_id' => $destination->city_id,
+        'district_id' => $district->id,
         'address_line' => 'شارع الملكة أروى، عمارة النور، شقة 4',
     ]);
 
@@ -379,7 +391,12 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
     ])
         ->assertOk()
         ->assertJsonPath('shipment.status', 'awaiting_delivery')
-        ->assertJsonPath('shipment.delivery_fee', 500);
+        ->assertJsonPath('shipment.delivery_fee', 500)
+        ->assertJsonPath('shipment.delivery_address.source', 'saved')
+        ->assertJsonPath('shipment.delivery_address.city_id', $destination->city_id)
+        ->assertJsonPath('shipment.delivery_address.district_id', $district->id)
+        ->assertJsonPath('shipment.delivery_address.city', 'عدن')
+        ->assertJsonPath('shipment.delivery_address.district', 'التواهي');
 
     // 5. The destination branch assigns the delivery courier, who
     //    takes the shipment out and confirms delivery with the code.
