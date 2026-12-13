@@ -16,6 +16,8 @@ class ShipmentResource extends JsonResource
             'id' => $this->id,
             'tracking_number' => $this->tracking_number,
             'status' => $this->status?->value ?? $this->status,
+            'status_label' => $this->status?->label(),
+            'status_description' => $this->status?->description(),
             'warehouse_state' => $this->warehouse_state?->value ?? $this->warehouse_state,
             'task_kind' => $this->when(
                 $this->resource->getAttribute('task_kind') !== null,

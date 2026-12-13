@@ -31,7 +31,7 @@ function keeperAccessTrip(Branch $source, Branch $destination, User $driver, int
     $shipments = [];
 
     for ($i = 0; $i < $shipmentCount; $i++) {
-        $shipment = tripsShipment($source, $destination, 'in_warehouse');
+        $shipment = tripsShipment($source, $destination, 'at_source_branch');
         test()->postJson("/api/trips/{$trip['id']}/shipments", [
             'shipment_id' => $shipment->id,
         ])->assertOk();
@@ -65,8 +65,8 @@ test('the bulk warehouse-transfer route is not shadowed by the single-transfer r
     $employee = tripsEmployeeFor($source);
 
     $shipments = [
-        tripsShipment($source, $destination, 'at_branch'),
-        tripsShipment($source, $destination, 'at_branch'),
+        tripsShipment($source, $destination, 'at_source_branch'),
+        tripsShipment($source, $destination, 'at_source_branch'),
     ];
 
     Sanctum::actingAs($employee);
@@ -79,7 +79,7 @@ test('the bulk warehouse-transfer route is not shadowed by the single-transfer r
         ->assertJsonPath('message', 'Warehouse transfers initiated. Awaiting keeper confirmation.');
 
     foreach ($shipments as $shipment) {
-        expect($shipment->fresh()->status->value)->toBe('at_branch');
+        expect($shipment->fresh()->status->value)->toBe('at_source_branch');
         expect($shipment->fresh()->warehouse_state->value)->toBe('not_transferred');
     }
 });
@@ -99,7 +99,7 @@ test('a destination-branch warehouse keeper can receive a trip with the trip OTP
         ->assertOk()
         ->assertJsonPath('trip.status', 'completed');
 
-    expect($shipments[0]->fresh()->status->value)->toBe('arrived_at_destination_branch');
+    expect($shipments[0]->fresh()->status->value)->toBe('at_destination_branch');
 });
 
 test('a keeper arriving with the wrong trip OTP gets a 422', function () {

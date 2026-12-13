@@ -2,12 +2,12 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShipmentVerification;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -71,10 +71,10 @@ class VerifyShipmentCustodyUseCase
         return DB::transaction(function () use ($shipment, $actor): array {
             $oldStatus = $shipment->status;
 
-            $shipment->update(['status' => ShipmentStatus::AtBranch]);
+            $shipment->update(['status' => ShipmentStatus::AtSourceBranch]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::AtBranch->value,
+                'status' => ShipmentStatus::AtSourceBranch->value,
                 'title' => 'تم استلام الشحنة في الفرع',
                 'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة من المندوب في الفرع.',
                 'occurred_at' => now(),
@@ -83,7 +83,7 @@ class VerifyShipmentCustodyUseCase
             $this->activity->log($actor, 'shipment.status_changed', $shipment, [
                 'status' => $oldStatus->value,
             ], [
-                'status' => ShipmentStatus::AtBranch->value,
+                'status' => ShipmentStatus::AtSourceBranch->value,
             ]);
 
             $deliveryCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);

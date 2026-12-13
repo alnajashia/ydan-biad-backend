@@ -100,7 +100,7 @@ function tripsEmployeeFor(Branch $branch): User
 function tripsShipment(
     Branch $source,
     Branch $destination,
-    string $status = 'at_branch',
+    string $status = 'at_source_branch',
     float $weight = 2.0,
 ): Shipment {
     return Shipment::query()->create([

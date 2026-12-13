@@ -93,8 +93,8 @@ test('a branch manager assigns a pickup courier for their own branch only', func
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     $courier = User::factory()->courier()->create();
-    $ownShipment = tripsShipment($source, $destination, 'pending');
-    $foreignShipment = tripsShipment($destination, $source, 'pending');
+    $ownShipment = tripsShipment($source, $destination, 'awaiting_pickup');
+    $foreignShipment = tripsShipment($destination, $source, 'awaiting_pickup');
 
     Sanctum::actingAs(tripsManagerFor($source));
 

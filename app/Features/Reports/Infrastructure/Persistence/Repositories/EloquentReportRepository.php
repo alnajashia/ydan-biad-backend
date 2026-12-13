@@ -55,8 +55,8 @@ class EloquentReportRepository implements ReportRepositoryInterface
      * "delivered", "in progress" and revenue count at the receiver
      * branch. Revenue follows the system-wide definition (sum of
      * total_price over non-cancelled shipments). In progress = received
-     * shipments in a non-terminal status (not delivered/cancelled/
-     * rejected). Active employees = employee profiles at the branch
+     * shipments in a non-terminal status (not delivered/cancelled).
+     * Active employees = employee profiles at the branch
      * whose user account is active.
      *
      * @return list<BranchPerformanceEntity>
@@ -74,7 +74,6 @@ class EloquentReportRepository implements ReportRepositoryInterface
         $terminal = [
             ShipmentStatus::Delivered->value,
             ShipmentStatus::Cancelled->value,
-            ShipmentStatus::Rejected->value,
         ];
 
         $receivedByBranch = Shipment::query()
@@ -82,7 +81,7 @@ class EloquentReportRepository implements ReportRepositoryInterface
                 'receiver_branch_id',
                 'COUNT(*) as received',
                 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as delivered',
-                'SUM(CASE WHEN status NOT IN (?, ?, ?) THEN 1 ELSE 0 END) as in_progress',
+                'SUM(CASE WHEN status NOT IN (?, ?) THEN 1 ELSE 0 END) as in_progress',
                 'SUM(CASE WHEN status != ? THEN total_price ELSE 0 END) as revenue',
             ]), [
                 ShipmentStatus::Delivered->value,

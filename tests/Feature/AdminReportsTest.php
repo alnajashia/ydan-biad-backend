@@ -37,7 +37,7 @@ function reportsShipment(array $attributes = []): Shipment
 
     $defaults = [
         'tracking_number' => 'YB-RPT-'.strtoupper(uniqid()),
-        'status' => 'pending',
+        'status' => 'awaiting_pickup',
         'recipient_name' => 'مستلم تجريبي',
         'recipient_phone' => '777000111',
         'total_weight' => 1.0,
@@ -92,7 +92,7 @@ test('the dashboard reports exact totals, role and status breakdowns, and revenu
     reportsShipment(['customer_id' => $customer->id, 'status' => 'delivered', 'total_price' => 2000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-02 10:00:00']);
     reportsShipment(['customer_id' => $customer->id, 'status' => 'in_transit', 'total_price' => 3000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-11-20 10:00:00']);
     reportsShipment(['customer_id' => $customer->id, 'status' => 'cancelled', 'total_price' => 9000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-15 09:00:00']);
-    reportsShipment(['customer_id' => $customer->id, 'status' => 'pending', 'total_price' => 500, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-15 10:00:00']);
+    reportsShipment(['customer_id' => $customer->id, 'status' => 'awaiting_pickup', 'total_price' => 500, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-15 10:00:00']);
 
     Sanctum::actingAs($this->admin);
 
@@ -110,8 +110,8 @@ test('the dashboard reports exact totals, role and status breakdowns, and revenu
         ->assertJsonPath('dashboard.shipments.by_status.delivered', 2)
         ->assertJsonPath('dashboard.shipments.by_status.in_transit', 1)
         ->assertJsonPath('dashboard.shipments.by_status.cancelled', 1)
-        ->assertJsonPath('dashboard.shipments.by_status.pending', 1)
-        ->assertJsonPath('dashboard.shipments.by_status.at_branch', 0)
+        ->assertJsonPath('dashboard.shipments.by_status.awaiting_pickup', 1)
+        ->assertJsonPath('dashboard.shipments.by_status.at_source_branch', 0)
         ->assertJsonPath('dashboard.shipments.delivered', 2)
         ->assertJsonPath('dashboard.revenue.total', 6500)
         ->assertJsonPath('dashboard.revenue.today', 1500)
@@ -151,8 +151,8 @@ test('the branch performance report attributes activity and revenue per branch',
     reportsShipment(['status' => 'delivered', 'total_price' => 1000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);
     reportsShipment(['status' => 'delivered', 'total_price' => 2000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);
     reportsShipment(['status' => 'in_transit', 'total_price' => 3000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);
-    reportsShipment(['status' => 'pending', 'total_price' => 500, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);
-    reportsShipment(['status' => 'at_branch', 'total_price' => 1500, 'sender_branch_id' => $branchB->id, 'receiver_branch_id' => $branchA->id]);
+    reportsShipment(['status' => 'awaiting_pickup', 'total_price' => 500, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);
+    reportsShipment(['status' => 'at_source_branch', 'total_price' => 1500, 'sender_branch_id' => $branchB->id, 'receiver_branch_id' => $branchA->id]);
     reportsShipment(['status' => 'cancelled', 'total_price' => 4000, 'sender_branch_id' => $branchB->id, 'receiver_branch_id' => $branchA->id]);
 
     Sanctum::actingAs($this->admin);
@@ -191,7 +191,7 @@ test('the shipments report filters and summarizes the same filtered set', functi
     $branchC = reportsBranch('Branch C');
 
     reportsShipment(['status' => 'delivered', 'total_weight' => 2.0, 'total_price' => 1000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-01 09:00:00']);
-    reportsShipment(['status' => 'pending', 'total_weight' => 3.0, 'total_price' => 2000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-05 09:00:00']);
+    reportsShipment(['status' => 'awaiting_pickup', 'total_weight' => 3.0, 'total_price' => 2000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id, 'created_at' => '2026-12-05 09:00:00']);
     reportsShipment(['status' => 'in_transit', 'total_weight' => 1.5, 'total_price' => 1500, 'sender_branch_id' => $branchB->id, 'receiver_branch_id' => $branchA->id, 'created_at' => '2026-12-10 09:00:00']);
     reportsShipment(['status' => 'delivered', 'total_weight' => 4.0, 'total_price' => 2500, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchC->id, 'created_at' => '2026-11-15 09:00:00']);
     reportsShipment(['status' => 'cancelled', 'total_weight' => 1.0, 'total_price' => 700, 'sender_branch_id' => $branchB->id, 'receiver_branch_id' => $branchC->id, 'created_at' => '2026-12-12 09:00:00']);
@@ -264,7 +264,7 @@ test('the shipments report rejects invalid filters', function () {
 test('the revenue report builds zero-filled day and month series excluding cancelled shipments', function () {
     reportsShipment(['status' => 'delivered', 'total_price' => 700, 'created_at' => '2026-11-10 09:00:00']);
     reportsShipment(['status' => 'delivered', 'total_price' => 1000, 'created_at' => '2026-12-01 09:00:00']);
-    reportsShipment(['status' => 'pending', 'total_price' => 500, 'created_at' => '2026-12-01 18:00:00']);
+    reportsShipment(['status' => 'awaiting_pickup', 'total_price' => 500, 'created_at' => '2026-12-01 18:00:00']);
     reportsShipment(['status' => 'cancelled', 'total_price' => 9999, 'created_at' => '2026-12-01 12:00:00']);
     reportsShipment(['status' => 'in_transit', 'total_price' => 2000, 'created_at' => '2026-12-03 09:00:00']);
 

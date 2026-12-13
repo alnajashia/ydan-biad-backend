@@ -26,11 +26,15 @@ class CustomerDashboardController extends Controller
         $baseQuery = Shipment::query()->where('customer_id', $customer->id);
 
         $counts = [
+            'awaiting_pickup' => (clone $baseQuery)->where('status', ShipmentStatus::AwaitingPickup)->count(),
+            'to_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::ToSourceBranch)->count(),
+            'at_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtSourceBranch)->count(),
             'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
-            'with_pickup_courier' => (clone $baseQuery)->where('status', ShipmentStatus::WithPickupCourier)->count(),
-            'at_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtBranch)->count(),
+            'at_destination_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtDestinationBranch)->count(),
+            'out_for_delivery' => (clone $baseQuery)->where('status', ShipmentStatus::OutForDelivery)->count(),
             'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
-            'pending' => (clone $baseQuery)->where('status', ShipmentStatus::Pending)->count(),
+            'cancelled' => (clone $baseQuery)->where('status', ShipmentStatus::Cancelled)->count(),
+            'on_hold' => (clone $baseQuery)->where('status', ShipmentStatus::OnHold)->count(),
             'total' => (clone $baseQuery)->count(),
         ];
 

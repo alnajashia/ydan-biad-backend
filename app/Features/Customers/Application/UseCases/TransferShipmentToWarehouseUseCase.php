@@ -44,7 +44,7 @@ class TransferShipmentToWarehouseUseCase
             abort(403, 'This action is unauthorized.');
         }
 
-        if ($shipment->status !== ShipmentStatus::AtBranch) {
+        if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
                 'shipment' => ['Only a shipment held at the branch can be transferred to the warehouse.'],
             ]);

@@ -57,7 +57,7 @@ class ConfirmWarehouseTransferUseCase
             ]);
         }
 
-        if ($shipment->status !== ShipmentStatus::AtBranch) {
+        if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
                 'shipment' => ['Only a shipment held at the branch can be received into the warehouse.'],
             ]);
@@ -72,12 +72,12 @@ class ConfirmWarehouseTransferUseCase
             $oldStatus = $shipment->status;
 
             $shipment->update([
-                'status' => ShipmentStatus::InWarehouse,
+                'status' => ShipmentStatus::AtSourceBranch,
                 'warehouse_state' => WarehouseState::Transferred,
             ]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::InWarehouse->value,
+                'status' => ShipmentStatus::AtSourceBranch->value,
                 'title' => 'تم تحويل الشحنة إلى المخزن',
                 'description' => 'أكّد أمين المخزن استلام الشحنة وتحويلها إلى مخزن الفرع بانتظار إسنادها إلى رحلة.',
                 'occurred_at' => now(),
@@ -93,7 +93,7 @@ class ConfirmWarehouseTransferUseCase
             $this->activity->log($actor, 'shipment.status_changed', $shipment, [
                 'status' => $oldStatus->value,
             ], [
-                'status' => ShipmentStatus::InWarehouse->value,
+                'status' => ShipmentStatus::AtSourceBranch->value,
                 'warehouse_state' => WarehouseState::Transferred->value,
             ]);
         });

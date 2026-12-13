@@ -11,8 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The assigned delivery courier takes the shipment out of the destination
- * branch towards the recipient: arrived_at_destination_branch /
- * awaiting_delivery → out_for_delivery. Final hand-over is then confirmed
+ * branch towards the recipient: at_destination_branch → out_for_delivery.
+ * Final hand-over is then confirmed
  * through the existing verify-delivery custody endpoint with the
  * recipient's delivery_to_recipient code.
  *
@@ -31,10 +31,7 @@ class StartCourierDeliveryUseCase
             abort(404);
         }
 
-        if (! in_array($shipment->status, [
-            ShipmentStatus::ArrivedAtDestinationBranch,
-            ShipmentStatus::AwaitingDelivery,
-        ], true)) {
+        if ($shipment->status !== ShipmentStatus::AtDestinationBranch) {
             throw ValidationException::withMessages([
                 'status' => ['This shipment is not awaiting delivery.'],
             ]);

@@ -39,7 +39,7 @@ class VerifyCourierPickupUseCase
             abort(404);
         }
 
-        if ($shipment->status !== ShipmentStatus::Pending) {
+        if ($shipment->status !== ShipmentStatus::AwaitingPickup) {
             throw ValidationException::withMessages([
                 'status' => ['This shipment is not awaiting pickup.'],
             ]);
@@ -63,10 +63,10 @@ class VerifyCourierPickupUseCase
 
             $oldStatus = $shipment->status;
 
-            $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
+            $shipment->update(['status' => ShipmentStatus::ToSourceBranch]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::WithPickupCourier->value,
+                'status' => ShipmentStatus::ToSourceBranch->value,
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'استلم الموصّل الشحنة من المرسل بعد التحقق من الرمز، وهي في الطريق إلى الفرع.',
                 'occurred_at' => now(),
@@ -75,7 +75,7 @@ class VerifyCourierPickupUseCase
             $this->activity->log($courier, 'shipment.status_changed', $shipment, [
                 'status' => $oldStatus->value,
             ], [
-                'status' => ShipmentStatus::WithPickupCourier->value,
+                'status' => ShipmentStatus::ToSourceBranch->value,
             ]);
 
             return [

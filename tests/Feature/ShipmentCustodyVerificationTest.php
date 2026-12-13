@@ -84,7 +84,7 @@ test('a branch employee can verify the branch handover code and receives the del
     $response = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'at_branch')
+        ->assertJsonPath('shipment.status', 'at_source_branch')
         ->assertJsonStructure(['message', 'delivery_confirmation_code', 'shipment']);
 
     expect($response->json('delivery_confirmation_code'))->toBeString()->toHaveLength(6);

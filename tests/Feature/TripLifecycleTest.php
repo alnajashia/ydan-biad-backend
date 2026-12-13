@@ -28,7 +28,7 @@ test('a source-branch employee assigns an eligible shipment without changing its
     $destination = tripsDestinationBranch();
     $driver = User::factory()->driver()->create();
     $trip = tripsApiCreateTrip($driver, $source->id, $destination->id);
-    $shipment = tripsShipment($source, $destination, 'at_branch', 4.25);
+    $shipment = tripsShipment($source, $destination, 'at_source_branch', 4.25);
 
     Sanctum::actingAs(tripsEmployeeFor($source));
 
@@ -39,7 +39,7 @@ test('a source-branch employee assigns an eligible shipment without changing its
 
     $shipment->refresh();
     expect($shipment->trip_id)->toBe($trip['id'])
-        ->and($shipment->status->value)->toBe('at_branch');
+        ->and($shipment->status->value)->toBe('at_source_branch');
 });
 
 test('an admin can assign a shipment, and warehouse shipments are eligible too', function () {
@@ -47,7 +47,7 @@ test('an admin can assign a shipment, and warehouse shipments are eligible too',
     $destination = tripsDestinationBranch();
     $driver = User::factory()->driver()->create();
     $trip = tripsApiCreateTrip($driver, $source->id, $destination->id);
-    $shipment = tripsShipment($source, $destination, 'in_warehouse');
+    $shipment = tripsShipment($source, $destination, 'at_source_branch');
 
     Sanctum::actingAs(User::factory()->admin()->create());
 
@@ -78,7 +78,7 @@ test('a shipment located at another branch cannot be assigned', function () {
     $driver = User::factory()->driver()->create();
     $trip = tripsApiCreateTrip($driver, $source->id, $destination->id);
     // Physically at the destination branch (its sender branch is the destination).
-    $shipment = tripsShipment($destination, $source, 'at_branch');
+    $shipment = tripsShipment($destination, $source, 'at_source_branch');
 
     Sanctum::actingAs(User::factory()->admin()->create());
 
@@ -91,7 +91,7 @@ test('a shipment that is not at a branch yet cannot be assigned', function () {
     $destination = tripsDestinationBranch();
     $driver = User::factory()->driver()->create();
     $trip = tripsApiCreateTrip($driver, $source->id, $destination->id);
-    $shipment = tripsShipment($source, $destination, 'pending');
+    $shipment = tripsShipment($source, $destination, 'awaiting_pickup');
 
     Sanctum::actingAs(User::factory()->admin()->create());
 
@@ -222,7 +222,7 @@ test('arrival completes the trip and moves shipments to the destination branch s
 
     $stored = Trip::query()->findOrFail($trip['id']);
     expect($stored->arrived_at)->not->toBeNull()
-        ->and($shipment->fresh()->status->value)->toBe('arrived_at_destination_branch');
+        ->and($shipment->fresh()->status->value)->toBe('at_destination_branch');
 });
 
 test('the driver can also confirm arrival', function () {
@@ -263,7 +263,7 @@ test('cancelling a scheduled trip releases its shipments; a departed trip cannot
         ->assertJsonPath('trip.shipments_count', 0);
 
     expect($shipment->fresh()->trip_id)->toBeNull()
-        ->and($shipment->fresh()->status->value)->toBe('at_branch');
+        ->and($shipment->fresh()->status->value)->toBe('at_source_branch');
 
     $active = Trip::factory()->inProgress()->create([
         'source_branch_id' => $source->id,

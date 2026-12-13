@@ -81,7 +81,7 @@ class CreateCustomerShipmentUseCase
                 'tracking_number' => $this->generateTrackingNumber(),
                 'customer_id' => $customerId,
                 'created_by_employee_id' => $createdByEmployeeId,
-                'status' => ShipmentStatus::Pending,
+                'status' => ShipmentStatus::AwaitingPickup,
                 'recipient_name' => $dto->recipientName,
                 'recipient_phone' => $dto->recipientPhone,
                 'recipient_alt_phone' => $dto->recipientAltPhone,
@@ -125,7 +125,7 @@ class CreateCustomerShipmentUseCase
             ]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::Pending->value,
+                'status' => ShipmentStatus::AwaitingPickup->value,
                 'title' => 'تم إنشاء الطلب',
                 'description' => 'تم تسجيل طلب الشحنة بنجاح وبانتظار استلام المندوب.',
                 'occurred_at' => now(),

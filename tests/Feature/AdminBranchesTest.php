@@ -122,7 +122,7 @@ test('a branch referenced by a shipment cannot be deleted', function () {
     Shipment::create([
         'tracking_number' => 'YB-TEST01',
         'customer_id' => $customer->id,
-        'status' => 'pending',
+        'status' => 'awaiting_pickup',
         'recipient_name' => 'مستلم تجريبي',
         'recipient_phone' => '777123456',
         'receiver_branch_id' => $branch->id,

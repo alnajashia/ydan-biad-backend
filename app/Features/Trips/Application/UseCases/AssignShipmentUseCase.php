@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Assigns a shipment to a scheduled trip. The shipment must physically sit
  * at the trip's source branch (its sender branch) in a shippable status
- * (at_branch / in_warehouse — the states a shipment reaches after the branch
+ * (at_source_branch — the state a shipment reaches after the branch
  * handover), and must not already belong to any trip. Assignment does not
  * change the shipment status; departure does.
  */
@@ -60,7 +60,7 @@ class AssignShipmentUseCase
             ]);
         }
 
-        if (! in_array($shipment->status, [ShipmentStatus::AtBranch, ShipmentStatus::InWarehouse], true)) {
+        if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
                 'shipment_id' => ['The shipment is not in a shippable status for trip assignment.'],
             ]);

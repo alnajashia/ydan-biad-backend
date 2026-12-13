@@ -22,7 +22,7 @@ function tripsKeeperFor(Branch $branch): User
 
 function pendingTransfer(Branch $source, Branch $destination): WarehouseTransfer
 {
-    $shipment = tripsShipment($source, $destination, 'at_branch');
+    $shipment = tripsShipment($source, $destination, 'at_source_branch');
     $employeeUser = tripsEmployeeFor($source);
     $employee = Employee::query()->where('user_id', $employeeUser->id)->firstOrFail();
 
@@ -44,13 +44,13 @@ test('a warehouse keeper confirms a pending transfer and the shipment enters the
     $this->postJson("/api/warehouse/transfers/{$transfer->id}/confirm")
         ->assertOk()
         ->assertJsonPath('warehouse_transfer.status', 'confirmed')
-        ->assertJsonPath('warehouse_transfer.shipment.status', 'in_warehouse')
+        ->assertJsonPath('warehouse_transfer.shipment.status', 'at_source_branch')
         ->assertJsonPath('warehouse_transfer.shipment.warehouse_state', 'transferred');
 
     $shipment = Shipment::query()->findOrFail($transfer->shipment_id);
-    expect($shipment->status->value)->toBe('in_warehouse')
+    expect($shipment->status->value)->toBe('at_source_branch')
         ->and($shipment->warehouse_state->value)->toBe('transferred')
-        ->and($shipment->trackingEvents()->where('status', 'in_warehouse')->exists())->toBeTrue()
+        ->and($shipment->trackingEvents()->where('status', 'at_source_branch')->exists())->toBeTrue()
         ->and($transfer->fresh()->confirmed_by_keeper_id)->toBe(
             Employee::query()->where('user_id', $keeper->id)->value('id'),
         );
@@ -97,8 +97,8 @@ test('a bulk transfer creates pending transfers and notifies the keeper once', f
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     $keeper = tripsKeeperFor($source);
-    $first = tripsShipment($source, $destination, 'at_branch');
-    $second = tripsShipment($source, $destination, 'at_branch');
+    $first = tripsShipment($source, $destination, 'at_source_branch');
+    $second = tripsShipment($source, $destination, 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor($source));
 
@@ -108,8 +108,8 @@ test('a bulk transfer creates pending transfers and notifies the keeper once', f
         ->assertJsonPath('count', 2)
         ->assertJsonCount(2, 'warehouse_transfers');
 
-    expect($first->fresh()->status->value)->toBe('at_branch')
-        ->and($second->fresh()->status->value)->toBe('at_branch')
+    expect($first->fresh()->status->value)->toBe('at_source_branch')
+        ->and($second->fresh()->status->value)->toBe('at_source_branch')
         ->and(WarehouseTransfer::query()->where('status', 'pending')->count())->toBe(2)
         ->and(CustomerNotification::query()->where('user_id', $keeper->id)->count())->toBe(1);
 
@@ -120,7 +120,7 @@ test('a bulk transfer creates pending transfers and notifies the keeper once', f
 test('a single transfer notifies the keeper once', function () {
     $source = tripsSourceBranch();
     $keeper = tripsKeeperFor($source);
-    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_branch');
+    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor($source));
     $this->postJson("/api/employee/shipments/{$shipment->id}/transfer-to-warehouse")->assertOk();

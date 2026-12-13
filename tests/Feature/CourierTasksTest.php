@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 function courierTaskShipment(
     Branch $source,
     Branch $destination,
-    string $status = 'pending',
+    string $status = 'awaiting_pickup',
     ?string $pickupCode = '654321',
     ?Carbon $pickupCodeExpiresAt = null,
 ): Shipment {
@@ -109,7 +109,7 @@ test('an employee of another branch cannot assign a pickup courier', function ()
 });
 
 test('a pickup courier can only be assigned while the shipment awaits pickup', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_branch', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_source_branch', null);
     $courier = User::factory()->courier()->create();
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -167,7 +167,7 @@ test('couriers and customers cannot assign couriers', function () {
 */
 
 test('an admin can assign a delivery courier once the shipment is at the destination branch', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'arrived_at_destination_branch', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_destination_branch', null);
     $courier = User::factory()->courier()->create();
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -183,7 +183,7 @@ test('an admin can assign a delivery courier once the shipment is at the destina
 });
 
 test('a delivery courier can also be assigned while the shipment awaits delivery', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_delivery', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_destination_branch', null);
     $courier = User::factory()->courier()->create();
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -196,7 +196,7 @@ test('a delivery courier can also be assigned while the shipment awaits delivery
 test('a destination branch employee can assign a delivery courier, a source branch employee cannot', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
-    $shipment = courierTaskShipment($source, $destination, 'arrived_at_destination_branch', null);
+    $shipment = courierTaskShipment($source, $destination, 'at_destination_branch', null);
     $courier = User::factory()->courier()->create();
 
     Sanctum::actingAs(tripsEmployeeFor($source));
@@ -213,7 +213,7 @@ test('a destination branch employee can assign a delivery courier, a source bran
 });
 
 test('a delivery courier cannot be assigned before the shipment reaches the destination', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'pending');
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_pickup');
     $courier = User::factory()->courier()->create();
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -224,7 +224,7 @@ test('a delivery courier cannot be assigned before the shipment reaches the dest
 });
 
 test('the assigned delivery user must hold the courier role', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_delivery', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_destination_branch', null);
     $notACourier = User::factory()->employee()->create();
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -249,13 +249,13 @@ test('a courier sees only their own pickup and delivery tasks with kinds and cou
     $pickup = courierTaskShipment($source, $destination);
     $pickup->update(['pickup_courier_id' => $courier->id, 'pickup_assigned_at' => now()]);
 
-    $delivery = courierTaskShipment($source, $destination, 'awaiting_delivery', null);
+    $delivery = courierTaskShipment($source, $destination, 'at_destination_branch', null);
     $delivery->update(['delivery_courier_id' => $courier->id, 'delivery_assigned_at' => now()]);
 
-    $foreign = courierTaskShipment($source, $destination, 'pending', '111111');
+    $foreign = courierTaskShipment($source, $destination, 'awaiting_pickup', '111111');
     $foreign->update(['pickup_courier_id' => $otherCourier->id, 'pickup_assigned_at' => now()]);
 
-    $unassigned = courierTaskShipment($source, $destination, 'pending', '222222');
+    $unassigned = courierTaskShipment($source, $destination, 'awaiting_pickup', '222222');
 
     Sanctum::actingAs($courier);
 
@@ -339,7 +339,7 @@ test('a courier cannot read another courier task or an unassigned shipment', fun
     Sanctum::actingAs($stranger);
     $this->getJson("/api/courier/tasks/{$shipment->id}")->assertNotFound();
 
-    $unassigned = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'pending', '222222');
+    $unassigned = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_pickup', '222222');
     $this->getJson("/api/courier/tasks/{$unassigned->id}")->assertNotFound();
 });
 
@@ -369,7 +369,7 @@ test('the assigned courier verifies pickup with the sender code and the same cod
     $response = $this->postJson("/api/courier/tasks/{$shipment->id}/verify-pickup", [
         'code' => '654321',
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'with_pickup_courier')
+        ->assertJsonPath('shipment.status', 'to_source_branch')
         ->assertJsonStructure(['message', 'branch_confirmation_code', 'shipment']);
 
     // ONE CODE END-TO-END: the returned branch code IS the pickup code.
@@ -381,7 +381,7 @@ test('the assigned courier verifies pickup with the sender code and the same cod
         ->whereNotNull('verified_at')
         ->exists())->toBeTrue()
         ->and($shipment->verifications()->count())->toBe(1)
-        ->and($shipment->trackingEvents()->where('status', 'with_pickup_courier')->exists())->toBeTrue();
+        ->and($shipment->trackingEvents()->where('status', 'to_source_branch')->exists())->toBeTrue();
 
     // The completed pickup leaves the courier's task list.
     $this->getJson('/api/courier/tasks')
@@ -403,7 +403,7 @@ test('pickup verification rejects a wrong code and an expired code', function ()
     $expired = courierTaskShipment(
         tripsSourceBranch(),
         tripsDestinationBranch(),
-        'pending',
+        'awaiting_pickup',
         '999888',
         now()->subDay(),
     );
@@ -426,7 +426,7 @@ test('a courier cannot verify a pickup that is not their task', function () {
         'code' => '654321',
     ])->assertNotFound();
 
-    expect($shipment->refresh()->status->value)->toBe('pending');
+    expect($shipment->refresh()->status->value)->toBe('awaiting_pickup');
 });
 
 test('pickup cannot be verified twice', function () {
@@ -452,7 +452,7 @@ test('pickup cannot be verified twice', function () {
 */
 
 test('the assigned delivery courier can start the delivery from the destination branch', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'arrived_at_destination_branch', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_destination_branch', null);
     $courier = User::factory()->courier()->create();
     $shipment->update(['delivery_courier_id' => $courier->id, 'delivery_assigned_at' => now()]);
 
@@ -472,7 +472,7 @@ test('the assigned delivery courier can start the delivery from the destination 
 });
 
 test('delivery can also start from awaiting delivery', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_delivery', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_destination_branch', null);
     $courier = User::factory()->courier()->create();
     $shipment->update(['delivery_courier_id' => $courier->id, 'delivery_assigned_at' => now()]);
 
@@ -484,7 +484,7 @@ test('delivery can also start from awaiting delivery', function () {
 });
 
 test('start delivery rejects the wrong state and other couriers tasks', function () {
-    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_branch', null);
+    $shipment = courierTaskShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_source_branch', null);
     $courier = User::factory()->courier()->create();
     $stranger = User::factory()->courier()->create();
     $shipment->update(['delivery_courier_id' => $courier->id, 'delivery_assigned_at' => now()]);
@@ -526,7 +526,7 @@ test('a shipment arriving by trip without a delivery code gets one generated on 
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     $driver = User::factory()->driver()->create();
-    $shipment = courierTaskShipment($source, $destination, 'at_branch', null);
+    $shipment = courierTaskShipment($source, $destination, 'at_source_branch', null);
 
     Sanctum::actingAs(User::factory()->admin()->create());
     $trip = $this->postJson('/api/trips', [
@@ -545,7 +545,7 @@ test('a shipment arriving by trip without a delivery code gets one generated on 
         ->assertJsonPath('trip.status', 'completed');
 
     $shipment->refresh();
-    expect($shipment->status->value)->toBe('arrived_at_destination_branch')
+    expect($shipment->status->value)->toBe('at_destination_branch')
         ->and($shipment->verifications()
             ->where('verification_type', VerificationType::DeliveryToRecipient)
             ->whereNull('verified_at')
@@ -556,7 +556,7 @@ test('a shipment arriving by trip keeps its existing delivery code without dupli
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     $driver = User::factory()->driver()->create();
-    $shipment = courierTaskShipment($source, $destination, 'at_branch', null);
+    $shipment = courierTaskShipment($source, $destination, 'at_source_branch', null);
     courierDeliveryCodeFor($shipment);
 
     Sanctum::actingAs(User::factory()->admin()->create());
@@ -642,7 +642,7 @@ test('the full courier flow: create, assign, pickup, handover, trip, delivery', 
     $branchCode = $this->postJson("/api/courier/tasks/{$shipment->id}/verify-pickup", [
         'code' => $pickupCode,
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'with_pickup_courier')
+        ->assertJsonPath('shipment.status', 'to_source_branch')
         ->json('branch_confirmation_code');
 
     // 4. The source branch employee verifies the branch handover.
@@ -650,7 +650,7 @@ test('the full courier flow: create, assign, pickup, handover, trip, delivery', 
     $deliveryCode = $this->postJson("/api/shipments/{$shipment->id}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()
-        ->assertJsonPath('shipment.status', 'at_branch')
+        ->assertJsonPath('shipment.status', 'at_source_branch')
         ->json('delivery_confirmation_code');
     expect($deliveryCode)->toBeString()->toHaveLength(6);
 
@@ -670,7 +670,7 @@ test('the full courier flow: create, assign, pickup, handover, trip, delivery', 
     $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
     $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk();
 
-    expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
+    expect($shipment->refresh()->status->value)->toBe('at_destination_branch');
 
     // 6. The destination branch employee assigns the delivery courier.
     Sanctum::actingAs(tripsEmployeeFor($destination));

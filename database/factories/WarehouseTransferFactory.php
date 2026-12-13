@@ -25,7 +25,7 @@ class WarehouseTransferFactory extends Factory
             'shipment_id' => fn (): int => Shipment::query()->create([
                 'tracking_number' => 'YB-'.strtoupper(Str::random(6)),
                 'customer_id' => Customer::factory()->create()->id,
-                'status' => 'at_branch',
+                'status' => 'at_source_branch',
                 'recipient_name' => 'مستلم تجريبي',
                 'recipient_phone' => '777000111',
                 'total_weight' => 2.0,

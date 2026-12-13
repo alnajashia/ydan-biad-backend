@@ -42,11 +42,8 @@ class AssignCourierUseCase
         }
 
         $eligibleStatuses = match ($kind) {
-            CourierTaskKind::Pickup => [ShipmentStatus::Pending],
-            CourierTaskKind::Delivery => [
-                ShipmentStatus::ArrivedAtDestinationBranch,
-                ShipmentStatus::AwaitingDelivery,
-            ],
+            CourierTaskKind::Pickup => [ShipmentStatus::AwaitingPickup],
+            CourierTaskKind::Delivery => [ShipmentStatus::AtDestinationBranch],
         };
 
         if (! in_array($shipment->status, $eligibleStatuses, true)) {

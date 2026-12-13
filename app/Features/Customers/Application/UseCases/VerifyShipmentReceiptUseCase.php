@@ -45,10 +45,10 @@ class VerifyShipmentReceiptUseCase
 
             $oldStatus = $shipment->status;
 
-            $shipment->update(['status' => ShipmentStatus::WithPickupCourier]);
+            $shipment->update(['status' => ShipmentStatus::ToSourceBranch]);
 
             $shipment->trackingEvents()->create([
-                'status' => ShipmentStatus::WithPickupCourier->value,
+                'status' => ShipmentStatus::ToSourceBranch->value,
                 'title' => 'تم استلام الشحنة من المرسل',
                 'description' => 'تم التحقق من الرمز واستلام الطرود بنجاح.',
                 'occurred_at' => now(),
@@ -57,7 +57,7 @@ class VerifyShipmentReceiptUseCase
             $this->activity->log($actor, 'shipment.status_changed', $shipment, [
                 'status' => $oldStatus->value,
             ], [
-                'status' => ShipmentStatus::WithPickupCourier->value,
+                'status' => ShipmentStatus::ToSourceBranch->value,
             ]);
 
             return [
