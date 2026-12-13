@@ -28,8 +28,7 @@ class CourierTaskController extends Controller
      * @var list<ShipmentStatus>
      */
     private const DELIVERY_TASK_STATUSES = [
-        ShipmentStatus::ArrivedAtDestinationBranch,
-        ShipmentStatus::AwaitingDelivery,
+        ShipmentStatus::AtDestinationBranch,
         ShipmentStatus::OutForDelivery,
     ];
 
@@ -141,7 +140,7 @@ class CourierTaskController extends Controller
     {
         return Shipment::query()
             ->where('pickup_courier_id', $courierId)
-            ->where('status', ShipmentStatus::Pending);
+            ->where('status', ShipmentStatus::AwaitingPickup);
     }
 
     /**
@@ -165,7 +164,7 @@ class CourierTaskController extends Controller
         return Shipment::query()->where(function (Builder $query) use ($courierId): void {
             $query->where(function (Builder $pickup) use ($courierId): void {
                 $pickup->where('pickup_courier_id', $courierId)
-                    ->where('status', ShipmentStatus::Pending);
+                    ->where('status', ShipmentStatus::AwaitingPickup);
             })->orWhere(function (Builder $delivery) use ($courierId): void {
                 $delivery->where('delivery_courier_id', $courierId)
                     ->whereIn('status', self::DELIVERY_TASK_STATUSES);

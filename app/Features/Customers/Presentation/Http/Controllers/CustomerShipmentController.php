@@ -4,7 +4,11 @@ namespace App\Features\Customers\Presentation\Http\Controllers;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\Services\CustomerService;
+use App\Features\Customers\Application\UseCases\CancelShipmentUseCase;
 use App\Features\Customers\Application\UseCases\CreateCustomerShipmentUseCase;
+use App\Features\Customers\Application\UseCases\DeleteCustomerShipmentUseCase;
+use App\Features\Customers\Application\UseCases\UncancelShipmentUseCase;
+use App\Features\Customers\Application\UseCases\UpdateCustomerShipmentUseCase;
 use App\Features\Customers\Application\UseCases\VerifyShipmentReceiptUseCase;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -20,6 +24,10 @@ class CustomerShipmentController extends Controller
     public function __construct(
         private readonly CustomerService $customerService,
         private readonly CreateCustomerShipmentUseCase $createShipment,
+        private readonly UpdateCustomerShipmentUseCase $updateShipment,
+        private readonly DeleteCustomerShipmentUseCase $deleteShipment,
+        private readonly CancelShipmentUseCase $cancelShipment,
+        private readonly UncancelShipmentUseCase $uncancelShipment,
         private readonly VerifyShipmentReceiptUseCase $verifyReceipt,
     ) {}
 
@@ -34,10 +42,10 @@ class CustomerShipmentController extends Controller
 
         $counts = [
             'all' => (clone $baseQuery)->count(),
-            'pending' => (clone $baseQuery)->where('status', ShipmentStatus::Pending)->count(),
-            'with_pickup_courier' => (clone $baseQuery)->where('status', ShipmentStatus::WithPickupCourier)->count(),
+            'awaiting_pickup' => (clone $baseQuery)->where('status', ShipmentStatus::AwaitingPickup)->count(),
+            'to_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::ToSourceBranch)->count(),
             'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
-            'at_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtBranch)->count(),
+            'at_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtSourceBranch)->count(),
             'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
         ];
 
@@ -87,6 +95,101 @@ class CustomerShipmentController extends Controller
             'shipment' => new ShipmentResource($shipment),
             'message' => 'Shipment created successfully.',
         ], 201);
+    }
+
+    /**
+     * Sender edits their shipment while it is still with them
+     * (awaiting_pickup). Same payload as creation.
+     */
+    public function update(StoreCustomerShipmentRequest $request, int $shipment): JsonResponse
+    {
+        $customer = $this->customerService->findOrCreateForUser($request->user()->id);
+        $model = Shipment::query()
+            ->where('id', $shipment)
+            ->where('customer_id', $customer->id)
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $updated = $this->updateShipment->execute(
+            $request->user(),
+            $model,
+            CreateShipmentDTO::toDto($request->validated()),
+        );
+
+        return response()->json([
+            'shipment' => new ShipmentResource($updated),
+            'message' => 'Shipment updated successfully.',
+        ]);
+    }
+
+    /**
+     * Sender deletes their shipment while it is still with them
+     * (awaiting_pickup).
+     */
+    public function destroy(Request $request, int $shipment): JsonResponse
+    {
+        $customer = $this->customerService->findOrCreateForUser($request->user()->id);
+        $model = Shipment::query()
+            ->where('id', $shipment)
+            ->where('customer_id', $customer->id)
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $this->deleteShipment->execute($request->user(), $model);
+
+        return response()->json(['message' => 'Shipment deleted successfully.']);
+    }
+
+    /**
+     * Sender cancels his shipment while it is still with him: a
+     * status change only, no courier is sent, and he can undo it.
+     */
+    public function cancel(Request $request, int $shipment): JsonResponse
+    {
+        $model = $this->ownShipment($request, $shipment);
+
+        $updated = $this->cancelShipment->execute($request->user(), $model, senderScope: true);
+
+        return response()->json([
+            'shipment' => new ShipmentResource($updated),
+            'message' => 'Shipment cancelled.',
+        ]);
+    }
+
+    /**
+     * Sender undoes his cancellation; the journey continues.
+     */
+    public function uncancel(Request $request, int $shipment): JsonResponse
+    {
+        $model = $this->ownShipment($request, $shipment);
+
+        $updated = $this->uncancelShipment->execute($request->user(), $model, senderScope: true);
+
+        return response()->json([
+            'shipment' => new ShipmentResource($updated),
+            'message' => 'Shipment cancellation undone.',
+        ]);
+    }
+
+    private function ownShipment(Request $request, int $shipment): Shipment
+    {
+        $customer = $this->customerService->findOrCreateForUser($request->user()->id);
+        $model = Shipment::query()
+            ->where('id', $shipment)
+            ->where('customer_id', $customer->id)
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        return $model;
     }
 
     public function show(Request $request, int $shipment): JsonResponse

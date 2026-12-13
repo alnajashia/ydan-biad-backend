@@ -82,10 +82,10 @@ class ArriveTripUseCase
             foreach ($trip->shipments()->with('customer.user')->get() as $shipment) {
                 $oldStatus = $shipment->status;
 
-                $shipment->update(['status' => ShipmentStatus::ArrivedAtDestinationBranch]);
+                $shipment->update(['status' => ShipmentStatus::AtDestinationBranch]);
 
                 $shipment->trackingEvents()->create([
-                    'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+                    'status' => ShipmentStatus::AtDestinationBranch->value,
                     'title' => 'وصلت الشحنة إلى فرع الوجهة',
                     'description' => 'وصلت الشحنة إلى فرع الوجهة وبانتظار التسليم للمستلم.',
                     'occurred_at' => now(),
@@ -94,7 +94,7 @@ class ArriveTripUseCase
                 $this->activity->log($actor, 'shipment.status_changed', $shipment, [
                     'status' => $oldStatus->value,
                 ], [
-                    'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+                    'status' => ShipmentStatus::AtDestinationBranch->value,
                 ]);
 
                 $deliveryCode = $this->ensureDeliveryCodeExists($shipment);
