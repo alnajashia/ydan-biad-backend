@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use App\Features\Fleet\Domain\Enums\VehicleType;
 use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -29,7 +28,7 @@ class VehicleFactory extends Factory
     {
         return [
             'user_id' => User::factory()->driver(),
-            'type' => fake()->randomElement(VehicleType::cases()),
+            'type' => fake()->randomElement(['truck', 'hilux', 'motorcycle']),
             'model' => fake()->randomElement([
                 'Toyota Hilux',
                 'Toyota Hiace',

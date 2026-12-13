@@ -4,7 +4,6 @@ namespace App\Features\Fleet\Infrastructure\Persistence\Models;
 
 use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use App\Features\Fleet\Domain\Enums\VehicleType;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Database\Factories\VehicleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -38,12 +37,19 @@ class Vehicle extends Model
     }
 
     /**
+     * The catalog row for this vehicle's type code.
+     */
+    public function vehicleType(): BelongsTo
+    {
+        return $this->belongsTo(VehicleType::class, 'type', 'code');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
-            'type' => VehicleType::class,
             'status' => VehicleStatus::class,
             'max_load_kg' => 'float',
         ];

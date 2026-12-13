@@ -3,13 +3,12 @@
 namespace App\Features\Fleet\Application\DTOs;
 
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use App\Features\Fleet\Domain\Enums\VehicleType;
 
 final readonly class CreateVehicleDTO
 {
     public function __construct(
         public int $userId,
-        public VehicleType $type,
+        public string $type,
         public string $model,
         public string $plateNumber,
         public VehicleStatus $status,
@@ -23,7 +22,7 @@ final readonly class CreateVehicleDTO
     {
         return new self(
             userId: (int) $data['user_id'],
-            type: VehicleType::from($data['type']),
+            type: $data['type'],
             model: (string) $data['model'],
             plateNumber: (string) $data['plate_number'],
             status: isset($data['status']) ? VehicleStatus::from($data['status']) : VehicleStatus::Active,
@@ -38,7 +37,7 @@ final readonly class CreateVehicleDTO
     {
         return [
             'user_id' => $this->userId,
-            'type' => $this->type->value,
+            'type' => $this->type,
             'model' => $this->model,
             'plate_number' => $this->plateNumber,
             'status' => $this->status->value,
