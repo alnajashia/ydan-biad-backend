@@ -21,7 +21,7 @@ function phase6ShipmentForCustomerPhone(
     Branch $source,
     Branch $destination,
     string $senderPhone,
-    string $status = 'pending',
+    string $status = 'awaiting_pickup',
 ): Shipment {
     $sender = User::factory()->create(['phone' => $senderPhone]);
     $customer = Customer::factory()->create(['user_id' => $sender->id]);
@@ -81,7 +81,7 @@ test('shipments of unrelated branches are invisible to the employee', function (
     $myBranch = tripsSourceBranch();
     $otherA = tripsThirdBranch();
     $otherB = tripsMakeBranch('الحديدة', 'Hodeidah', 'فرع الحديدة للعمليات');
-    $foreign = tripsShipment($otherA, $otherB, 'pending');
+    $foreign = tripsShipment($otherA, $otherB, 'awaiting_pickup');
 
     Sanctum::actingAs(tripsEmployeeFor($myBranch));
 
@@ -97,18 +97,18 @@ test('shipments of unrelated branches are invisible to the employee', function (
 test('the employee search filters by status', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
-    tripsShipment($source, $destination, 'pending');
-    $held = tripsShipment($source, $destination, 'at_branch');
+    tripsShipment($source, $destination, 'awaiting_pickup');
+    $held = tripsShipment($source, $destination, 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor($source));
 
-    $this->getJson('/api/employee/shipments/search?status=at_branch')
+    $this->getJson('/api/employee/shipments/search?status=at_source_branch')
         ->assertOk()
         ->assertJsonPath('meta.total', 1)
         ->assertJsonPath('data.0.id', $held->id)
         ->assertJsonPath('counts.all', 2)
-        ->assertJsonPath('counts.at_branch', 1)
-        ->assertJsonPath('counts.pending', 1);
+        ->assertJsonPath('counts.at_source_branch', 1)
+        ->assertJsonPath('counts.awaiting_pickup', 1);
 });
 
 test('employee shipment endpoints require an employee profile', function () {
@@ -184,31 +184,31 @@ test('the employee detail shows parcels, customer and verification states withou
 
 test('an employee initiates a warehouse transfer and the shipment waits at the branch', function () {
     $source = tripsSourceBranch();
-    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_branch');
+    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor($source));
 
     $this->postJson("/api/employee/shipments/{$shipment->id}/transfer-to-warehouse")
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'at_branch')
+        ->assertJsonPath('shipment.status', 'at_source_branch')
         ->assertJsonPath('shipment.warehouse_state', 'not_transferred')
         ->assertJsonPath('warehouse_transfer.status', 'pending');
 
     $shipment->refresh();
-    expect($shipment->status->value)->toBe('at_branch')
+    expect($shipment->status->value)->toBe('at_source_branch')
         ->and($shipment->warehouse_state->value)->toBe('not_transferred')
-        ->and($shipment->trackingEvents()->where('status', 'in_warehouse')->exists())->toBeFalse();
+        ->and($shipment->trackingEvents()->where('status', 'at_source_branch')->exists())->toBeFalse();
 });
 
 test('an employee cannot transfer a shipment held at another branch', function () {
-    $shipment = tripsShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_branch');
+    $shipment = tripsShipment(tripsSourceBranch(), tripsDestinationBranch(), 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor(tripsThirdBranch()));
 
     $this->postJson("/api/employee/shipments/{$shipment->id}/transfer-to-warehouse")
         ->assertForbidden();
 
-    expect($shipment->refresh()->status->value)->toBe('at_branch');
+    expect($shipment->refresh()->status->value)->toBe('at_source_branch');
 });
 
 test('only a shipment held at the branch can be transferred to the warehouse', function () {
@@ -224,7 +224,7 @@ test('only a shipment held at the branch can be transferred to the warehouse', f
 
 test('transferring a missing shipment is a 404 and profile-less employees are refused', function () {
     $source = tripsSourceBranch();
-    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_branch');
+    $shipment = tripsShipment($source, tripsDestinationBranch(), 'at_source_branch');
 
     Sanctum::actingAs(tripsEmployeeFor($source));
     $this->postJson('/api/employee/shipments/999999/transfer-to-warehouse')->assertNotFound();

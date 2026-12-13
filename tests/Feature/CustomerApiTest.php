@@ -176,7 +176,7 @@ test('a customer can create, list, track, favorite, and verify a shipment', func
         'code' => $pickupCode,
     ])->assertOk()
         ->assertJsonStructure(['message', 'branch_confirmation_code', 'shipment'])
-        ->assertJsonPath('shipment.status', 'with_pickup_courier')
+        ->assertJsonPath('shipment.status', 'to_source_branch')
         ->assertJsonPath('branch_confirmation_code', $pickupCode);
 
     $this->getJson('/api/customer/notifications')
