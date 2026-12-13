@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call(YemenGovernoratesSeeder::class);
         $this->call(YemenDistrictsSeeder::class);
+        $this->call(ParcelTypesSeeder::class);
         $this->call(BranchScheduleSeeder::class);
     }
 }
