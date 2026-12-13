@@ -26,7 +26,7 @@ function tripOtpTrip(Branch $source, Branch $destination, User $driver, int $shi
     $shipments = [];
 
     for ($i = 0; $i < $shipmentCount; $i++) {
-        $shipment = tripsShipment($source, $destination, 'in_warehouse');
+        $shipment = tripsShipment($source, $destination, 'at_source_branch');
         test()->postJson("/api/trips/{$trip['id']}/shipments", [
             'shipment_id' => $shipment->id,
         ])->assertOk();
@@ -93,7 +93,7 @@ test('the same trip OTP verifies the source handover and the destination receipt
         ->assertOk()
         ->assertJsonPath('trip.status', 'completed');
     expect(Trip::query()->findOrFail($trip['id'])->otp_received_at)->not->toBeNull()
-        ->and(Shipment::query()->findOrFail($shipments[0]->id)->status->value)->toBe('arrived_at_destination_branch');
+        ->and(Shipment::query()->findOrFail($shipments[0]->id)->status->value)->toBe('at_destination_branch');
 });
 
 test('a wrong trip OTP is rejected at handover and at arrival', function () {

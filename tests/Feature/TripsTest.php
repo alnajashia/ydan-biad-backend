@@ -130,7 +130,7 @@ test('showing a trip exposes computed aggregates and its shipments', function ()
     $destination = tripsDestinationBranch();
     $trip = Trip::factory()->create(['source_branch_id' => $source->id, 'destination_branch_id' => $destination->id]);
 
-    $shipment = tripsShipment($source, $destination, 'at_branch', 3.5);
+    $shipment = tripsShipment($source, $destination, 'at_source_branch', 3.5);
     $shipment->update(['trip_id' => $trip->id]);
 
     $this->getJson("/api/trips/{$trip->id}")
