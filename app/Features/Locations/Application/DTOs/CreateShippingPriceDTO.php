@@ -7,8 +7,7 @@ final readonly class CreateShippingPriceDTO
     public function __construct(
         public int $sourceCityId,
         public int $destinationCityId,
-        public float $price,
-        public ?float $pricePerKg,
+        public float $pricePerKg,
     ) {}
 
     /**
@@ -19,8 +18,7 @@ final readonly class CreateShippingPriceDTO
         return new self(
             sourceCityId: (int) $data['source_city_id'],
             destinationCityId: (int) $data['destination_city_id'],
-            price: (float) $data['price'],
-            pricePerKg: isset($data['price_per_kg']) ? (float) $data['price_per_kg'] : null,
+            pricePerKg: (float) $data['price_per_kg'],
         );
     }
 
@@ -32,7 +30,6 @@ final readonly class CreateShippingPriceDTO
         return array_filter([
             'source_city_id' => $this->sourceCityId,
             'destination_city_id' => $this->destinationCityId,
-            'price' => $this->price,
             'price_per_kg' => $this->pricePerKg,
         ], static fn (mixed $v): bool => $v !== null);
     }

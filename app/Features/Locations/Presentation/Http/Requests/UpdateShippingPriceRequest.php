@@ -22,8 +22,7 @@ class UpdateShippingPriceRequest extends FormRequest
         return [
             'source_city_id' => ['sometimes', 'integer', Rule::exists('cities', 'id')],
             'destination_city_id' => ['sometimes', 'integer', Rule::exists('cities', 'id')],
-            'price' => ['sometimes', 'numeric', 'min:0'],
-            'price_per_kg' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'price_per_kg' => ['sometimes', 'numeric', 'min:0'],
         ];
     }
 

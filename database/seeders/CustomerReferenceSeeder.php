@@ -52,12 +52,12 @@ class CustomerReferenceSeeder extends Seeder
             );
         }
 
-        // Seed inter-city shipping prices
+        // Seed inter-city shipping prices (per-kg rate only)
         foreach ($cityModels as $srcName => $srcCity) {
             foreach ($cityModels as $dstName => $dstCity) {
                 ShippingPrice::query()->firstOrCreate(
                     ['source_city_id' => $srcCity->id, 'destination_city_id' => $dstCity->id],
-                    ['price' => $srcName === $dstName ? 1500 : 3500],
+                    ['price_per_kg' => $srcName === $dstName ? 500 : 1000],
                 );
             }
         }

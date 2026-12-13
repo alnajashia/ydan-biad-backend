@@ -13,8 +13,7 @@ final class ShippingPriceMapper
             id: $shippingPrice->id,
             sourceCityId: $shippingPrice->source_city_id,
             destinationCityId: $shippingPrice->destination_city_id,
-            price: (float) $shippingPrice->price,
-            pricePerKg: $shippingPrice->price_per_kg !== null ? (float) $shippingPrice->price_per_kg : null,
+            pricePerKg: (float) $shippingPrice->price_per_kg,
             createdAt: $shippingPrice->created_at?->toDateTimeImmutable(),
             updatedAt: $shippingPrice->updated_at?->toDateTimeImmutable(),
         );

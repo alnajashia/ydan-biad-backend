@@ -2,9 +2,9 @@
 
 namespace App\Features\Customers\Application\UseCases;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\Services\ShipmentPricingService;
+use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
@@ -13,6 +13,7 @@ use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotificatio
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -67,7 +68,14 @@ class CreateCustomerShipmentUseCase
                 $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
             }
 
-            $totalPrice = $this->pricing->calculate($shippingPrice, $receiverBranch, $totalWeight)->total;
+            // Home pickup (the sender's registered address or another
+            // address) means the courier collects from the sender's home:
+            // the sender branch intra-city delivery fee applies. When the
+            // sender brings the shipment to the branch (branch_dropoff),
+            // no delivery fee is charged.
+            $homePickup = $dto->pickupMethod !== PickupMethod::BranchDropoff;
+
+            $totalPrice = $this->pricing->calculate($shippingPrice, $senderBranch, $totalWeight, $homePickup)->total;
 
             $shipment = Shipment::create([
                 'tracking_number' => $this->generateTrackingNumber(),

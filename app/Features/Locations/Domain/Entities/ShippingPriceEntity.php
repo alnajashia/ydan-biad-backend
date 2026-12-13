@@ -10,8 +10,7 @@ final readonly class ShippingPriceEntity
         public ?int $id,
         public int $sourceCityId,
         public int $destinationCityId,
-        public float $price,
-        public ?float $pricePerKg,
+        public float $pricePerKg,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {}
