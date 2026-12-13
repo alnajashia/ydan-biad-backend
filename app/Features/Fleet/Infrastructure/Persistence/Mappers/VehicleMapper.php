@@ -13,6 +13,7 @@ final class VehicleMapper
             id: $vehicle->id,
             userId: $vehicle->user_id,
             type: $vehicle->type,
+            typeLabel: $vehicle->vehicleType?->name_ar,
             model: $vehicle->model,
             plateNumber: $vehicle->plate_number,
             status: $vehicle->status,

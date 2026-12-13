@@ -3,7 +3,6 @@
 namespace App\Features\Fleet\Presentation\Http\Requests;
 
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use App\Features\Fleet\Domain\Enums\VehicleType;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Closure;
@@ -30,7 +29,7 @@ class StoreVehicleRequest extends FormRequest
                 Rule::exists('users', 'id'),
                 $this->driverRoleRule(),
             ],
-            'type' => ['required', new Enum(VehicleType::class)],
+            'type' => ['required', 'string', Rule::exists('vehicle_types', 'code')],
             'model' => ['required', 'string', 'max:255'],
             'plate_number' => ['required', 'string', 'max:50', Rule::unique('vehicles', 'plate_number')],
             'status' => ['sometimes', new Enum(VehicleStatus::class)],

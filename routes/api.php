@@ -25,6 +25,7 @@ use App\Features\Employees\Presentation\Http\Controllers\JobController;
 use App\Features\Fleet\Presentation\Http\Controllers\DriverController;
 use App\Features\Fleet\Presentation\Http\Controllers\DriverVehicleController;
 use App\Features\Fleet\Presentation\Http\Controllers\VehicleController;
+use App\Features\Fleet\Presentation\Http\Controllers\VehicleTypeController;
 use App\Features\Locations\Presentation\Http\Controllers\AvailableDatesController;
 use App\Features\Locations\Presentation\Http\Controllers\BranchController;
 use App\Features\Locations\Presentation\Http\Controllers\CityController;
@@ -96,6 +97,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Admin fleet management (vehicles + driver list)
             Route::apiResource('vehicles', VehicleController::class);
+            Route::get('/admin/vehicle-types', [VehicleTypeController::class, 'index']);
+            Route::post('/admin/vehicle-types', [VehicleTypeController::class, 'store']);
+            Route::delete('/admin/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'destroy']);
             Route::get('/drivers', [DriverController::class, 'index']);
 
             // Admin analytics (dashboard KPIs + reports)

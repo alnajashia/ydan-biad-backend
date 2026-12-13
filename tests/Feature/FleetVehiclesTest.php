@@ -14,13 +14,14 @@ test('an admin can register a vehicle for a driver', function () {
 
     $this->postJson('/api/vehicles', [
         'user_id' => $driver->id,
-        'type' => 'pickup',
+        'type' => 'hilux',
         'model' => 'Toyota Hilux',
         'plate_number' => '123456',
         'max_load_kg' => 1200,
     ])->assertCreated()
         ->assertJsonPath('vehicle.user_id', $driver->id)
-        ->assertJsonPath('vehicle.type', 'pickup')
+        ->assertJsonPath('vehicle.type', 'hilux')
+        ->assertJsonPath('vehicle.type_label', 'هيلوكس')
         ->assertJsonPath('vehicle.model', 'Toyota Hilux')
         ->assertJsonPath('vehicle.plate_number', '123456')
         ->assertJsonPath('vehicle.status', 'active')
@@ -29,7 +30,7 @@ test('an admin can register a vehicle for a driver', function () {
     $this->assertDatabaseHas('vehicles', [
         'user_id' => $driver->id,
         'plate_number' => '123456',
-        'type' => 'pickup',
+        'type' => 'hilux',
     ]);
 });
 
@@ -39,7 +40,7 @@ test('a vehicle plate number must be unique', function () {
 
     $this->postJson('/api/vehicles', [
         'user_id' => $existing->user_id,
-        'type' => 'van',
+        'type' => 'truck',
         'model' => 'Toyota Hiace',
         'plate_number' => '555111',
         'max_load_kg' => 900,
@@ -86,7 +87,7 @@ test('a non-admin cannot manage vehicles', function () {
     $this->getJson("/api/vehicles/{$vehicle->id}")->assertForbidden();
     $this->postJson('/api/vehicles', [
         'user_id' => $driver->id,
-        'type' => 'van',
+        'type' => 'truck',
         'model' => 'Toyota Hiace',
         'plate_number' => '111222',
         'max_load_kg' => 800,
@@ -220,4 +221,62 @@ test('a non-driver cannot use the driver vehicle endpoint', function () {
 
     Sanctum::actingAs(User::factory()->courier()->create());
     $this->getJson('/api/driver/vehicle')->assertForbidden();
+});
+
+test('the vehicle type catalog starts with Ahmed\'s three types', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $this->getJson('/api/admin/vehicle-types')
+        ->assertOk()
+        ->assertJsonCount(3, 'data')
+        ->assertJsonPath('data.0.code', 'truck')
+        ->assertJsonPath('data.0.name_ar', 'شاحنة')
+        ->assertJsonPath('data.1.code', 'hilux')
+        ->assertJsonPath('data.1.name_ar', 'هيلوكس')
+        ->assertJsonPath('data.2.code', 'motorcycle')
+        ->assertJsonPath('data.2.name_ar', 'دراجة نارية');
+});
+
+test('the admin adds another vehicle type and registers a vehicle with it', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $driver = User::factory()->driver()->create();
+
+    $created = $this->postJson('/api/admin/vehicle-types', [
+        'name_ar' => 'دباب',
+        'name_en' => 'Dabbab',
+    ])->assertCreated()
+        ->assertJsonPath('vehicle_type.code', 'dabbab')
+        ->assertJsonPath('vehicle_type.name_ar', 'دباب')
+        ->json('vehicle_type');
+
+    $this->postJson('/api/vehicles', [
+        'user_id' => $driver->id,
+        'type' => $created['code'],
+        'model' => 'Suzuki Carry',
+        'plate_number' => '654321',
+        'max_load_kg' => 500,
+    ])->assertCreated()
+        ->assertJsonPath('vehicle.type', 'dabbab')
+        ->assertJsonPath('vehicle.type_label', 'دباب');
+
+    // In use: cannot be deleted.
+    $this->deleteJson("/api/admin/vehicle-types/{$created['id']}")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('vehicle_type');
+
+    // Duplicate Arabic name is refused.
+    $this->postJson('/api/admin/vehicle-types', ['name_ar' => 'دباب'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('name_ar');
+});
+
+test('an unused vehicle type can be deleted', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $created = $this->postJson('/api/admin/vehicle-types', ['name_ar' => 'جمل'])
+        ->assertCreated()
+        ->json('vehicle_type');
+
+    $this->deleteJson("/api/admin/vehicle-types/{$created['id']}")->assertOk();
+    $this->getJson('/api/admin/vehicle-types')->assertJsonCount(3, 'data');
 });
