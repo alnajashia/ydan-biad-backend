@@ -39,7 +39,8 @@ class RequestHomeDeliveryUseCase
      */
     public function execute(Shipment $shipment, array $data, ?User $actor = null): Shipment
     {
-        if ($shipment->status !== ShipmentStatus::ArrivedAtDestinationBranch) {
+        if ($shipment->status !== ShipmentStatus::AtDestinationBranch
+            || $shipment->home_delivery_requested_at !== null) {
             throw ValidationException::withMessages([
                 'shipment' => ['Home delivery can only be requested once the shipment arrives at the destination branch.'],
             ]);
@@ -54,21 +55,21 @@ class RequestHomeDeliveryUseCase
             : 0.0;
 
         $shipment->update([
-            'status' => ShipmentStatus::AwaitingDelivery,
+            'status' => ShipmentStatus::AtDestinationBranch,
             'delivery_address' => $snapshot,
             'delivery_fee' => $deliveryFee,
             'home_delivery_requested_at' => now(),
         ]);
 
         $this->activity->log($actor, 'shipment.status_changed', $shipment, [
-            'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
         ], [
-            'status' => ShipmentStatus::AwaitingDelivery->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
             'delivery_fee' => $deliveryFee,
         ]);
 
         $shipment->trackingEvents()->create([
-            'status' => ShipmentStatus::AwaitingDelivery->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
             'title' => 'تم طلب التوصيل إلى المنزل',
             'description' => 'طلب العميل توصيل الشحنة إلى عنوانه وبانتظار خروجها مع المندوب.',
             'occurred_at' => now(),

@@ -27,7 +27,7 @@ class CancelHomeDeliveryUseCase
 
     public function execute(Shipment $shipment, ?User $actor = null): Shipment
     {
-        if ($shipment->status !== ShipmentStatus::AwaitingDelivery
+        if ($shipment->status !== ShipmentStatus::AtDestinationBranch
             || $shipment->home_delivery_requested_at === null) {
             throw ValidationException::withMessages([
                 'shipment' => ['This shipment has no active home delivery request to cancel.'],
@@ -35,7 +35,7 @@ class CancelHomeDeliveryUseCase
         }
 
         $shipment->update([
-            'status' => ShipmentStatus::ArrivedAtDestinationBranch,
+            'status' => ShipmentStatus::AtDestinationBranch,
             'delivery_address' => null,
             'delivery_fee' => null,
             'home_delivery_requested_at' => null,
@@ -44,13 +44,13 @@ class CancelHomeDeliveryUseCase
         ]);
 
         $this->activity->log($actor, 'shipment.status_changed', $shipment, [
-            'status' => ShipmentStatus::AwaitingDelivery->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
         ], [
-            'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
         ]);
 
         $shipment->trackingEvents()->create([
-            'status' => ShipmentStatus::ArrivedAtDestinationBranch->value,
+            'status' => ShipmentStatus::AtDestinationBranch->value,
             'title' => 'تم إلغاء طلب التوصيل إلى المنزل',
             'description' => 'ألغى العميل طلب التوصيل وستبقى الشحنة بانتظار الاستلام من فرع الوجهة.',
             'occurred_at' => now(),

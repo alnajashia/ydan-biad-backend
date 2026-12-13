@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'tracking_number',
     'customer_id',
     'status',
+    'previous_status',
     'warehouse_state',
     'recipient_name',
     'recipient_phone',
@@ -115,6 +116,7 @@ class Shipment extends Model
     {
         return [
             'status' => ShipmentStatus::class,
+            'previous_status' => ShipmentStatus::class,
             'warehouse_state' => WarehouseState::class,
             'pickup_method' => PickupMethod::class,
             'pickup_latitude' => 'float',
