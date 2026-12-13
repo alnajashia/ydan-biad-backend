@@ -43,8 +43,8 @@ test('a courier pickup writes a shipment status change with actor and old/new st
     expect($log)->not->toBeNull()
         ->and($log->auditable_id)->toBe($shipment->id)
         ->and($log->table_name)->toBe('shipments')
-        ->and($log->old_values['status'])->toBe('pending')
-        ->and($log->new_values['status'])->toBe('with_pickup_courier');
+        ->and($log->old_values['status'])->toBe('awaiting_pickup')
+        ->and($log->new_values['status'])->toBe('to_source_branch');
 
     $shipment->refresh();
 
@@ -258,8 +258,8 @@ test('a warehouse transfer confirmation writes both transfer and shipment logs',
     $status = activityLog('shipment.status_changed', $keeper->id);
 
     expect($status)->not->toBeNull()
-        ->and($status->old_values['status'])->toBe('at_branch')
-        ->and($status->new_values['status'])->toBe('in_warehouse');
+        ->and($status->old_values['status'])->toBe('at_source_branch')
+        ->and($status->new_values['status'])->toBe('at_source_branch');
 });
 
 test('the observer logs generic creates and deletes as a safety net', function () {

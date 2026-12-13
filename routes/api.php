@@ -2,6 +2,7 @@
 
 use App\Features\Audit\Presentation\Http\Controllers\ActivityLogController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeRequestController;
+use App\Features\Customers\Presentation\Http\Controllers\AdminShipmentController;
 use App\Features\Customers\Presentation\Http\Controllers\CourierTaskController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerAddressController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerController;
@@ -106,6 +107,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Admin activity log: every operation in the system
             Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+
+            // Admin shipment status actions (cancel / hold / resume)
+            Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel']);
+            Route::post('/admin/shipments/{shipment}/uncancel', [AdminShipmentController::class, 'uncancel']);
+            Route::post('/admin/shipments/{shipment}/hold', [AdminShipmentController::class, 'hold']);
+            Route::post('/admin/shipments/{shipment}/resume', [AdminShipmentController::class, 'resume']);
         });
 
         // Employee management (profiles linked 1:1 to employee users):
@@ -254,6 +261,11 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/shipments', [CustomerShipmentController::class, 'store']);
             Route::get('/shipments/track/{trackingNumber}', [CustomerShipmentController::class, 'track']);
             Route::get('/shipments/{shipment}', [CustomerShipmentController::class, 'show']);
+            Route::put('/shipments/{shipment}', [CustomerShipmentController::class, 'update']);
+            Route::patch('/shipments/{shipment}', [CustomerShipmentController::class, 'update']);
+            Route::delete('/shipments/{shipment}', [CustomerShipmentController::class, 'destroy']);
+            Route::post('/shipments/{shipment}/cancel', [CustomerShipmentController::class, 'cancel']);
+            Route::post('/shipments/{shipment}/uncancel', [CustomerShipmentController::class, 'uncancel']);
             Route::post('/shipments/{shipment}/favorite', [CustomerShipmentController::class, 'toggleFavorite']);
             Route::post('/shipments/{shipment}/verify-receipt', [CustomerShipmentController::class, 'verifyReceipt']);
 
