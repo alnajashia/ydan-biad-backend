@@ -33,8 +33,8 @@ class SearchRecipientUseCase
         return [
             'name' => $user->full_name,
             'phone' => $user->phone,
-            'city' => $customer->cityRef?->name_ar ?? $customer->city,
-            'district' => $customer->districtRef?->name_ar ?? $customer->district,
+            'city' => $customer->cityRef?->name_ar,
+            'district' => $customer->districtRef?->name_ar,
         ];
     }
 }

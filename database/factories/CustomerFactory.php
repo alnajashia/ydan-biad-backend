@@ -27,8 +27,6 @@ class CustomerFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'city' => fake()->city(),
-            'district' => fake()->word(),
             'current_address' => fake()->address(),
             'latitude' => fake()->latitude(),
             'longitude' => fake()->longitude(),

@@ -24,6 +24,9 @@ test('public reference endpoints return cities, branches, prices, and parcel typ
 });
 
 test('an authenticated customer can view and update their profile', function () {
+    $this->seed(YemenGovernoratesSeeder::class);
+    $this->seed(YemenDistrictsSeeder::class);
+
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
@@ -31,13 +34,20 @@ test('an authenticated customer can view and update their profile', function () 
         ->assertOk()
         ->assertJsonStructure(['user', 'customer']);
 
+    $sanaa = City::query()->where('code', 'sanaa')->firstOrFail();
+    $hamdan = District::query()->where('code', 'hamdan')->where('city_id', $sanaa->id)->firstOrFail();
+
     $this->putJson('/api/customer/profile', [
-        'city' => 'صنعاء',
-        'district' => 'السبعين',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
         'current_address' => 'شارع حدة - جوار جولة المصباحي',
         'latitude' => 15.3694,
         'longitude' => 44.1910,
-    ])->assertOk()->assertJsonPath('customer.city', 'صنعاء');
+    ])->assertOk()
+        ->assertJsonPath('customer.city_id', $sanaa->id)
+        ->assertJsonPath('customer.district_id', $hamdan->id)
+        ->assertJsonPath('customer.city_code', 'sanaa')
+        ->assertJsonPath('customer.district_code', 'hamdan');
 });
 
 test('the customer profile returns city and district codes for IF checks', function () {
@@ -54,8 +64,6 @@ test('the customer profile returns city and district codes for IF checks', funct
     $hamdan = District::query()->where('code', 'hamdan')->where('city_id', $sanaa->id)->firstOrFail();
 
     Customer::query()->where('user_id', $user->id)->update([
-        'city' => 'صنعاء',
-        'district' => 'همدان',
         'city_id' => $sanaa->id,
         'district_id' => $hamdan->id,
     ]);

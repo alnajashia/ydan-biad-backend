@@ -18,8 +18,6 @@ class UpdateCustomerRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'city' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'district' => ['sometimes', 'nullable', 'string', 'max:255'],
             'city_id' => ['sometimes', 'nullable', 'integer', Rule::exists('cities', 'id')],
             'district_id' => ['sometimes', 'nullable', 'integer', Rule::exists('districts', 'id')],
             'current_address' => ['sometimes', 'nullable', 'string', 'max:1000'],

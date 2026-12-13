@@ -26,8 +26,6 @@ final readonly class RegisterUserDTO
         public ?int $cityId = null,
         public ?int $districtId = null,
         public ?string $residenceAddress = null,
-        public ?string $city = null,
-        public ?string $district = null,
         public ?string $currentAddress = null,
         public ?float $latitude = null,
         public ?float $longitude = null,
@@ -52,8 +50,6 @@ final readonly class RegisterUserDTO
             cityId: isset($data['city_id']) ? (int) $data['city_id'] : null,
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             residenceAddress: $data['residence_address'] ?? null,
-            city: $data['city'] ?? null,
-            district: $data['district'] ?? null,
             currentAddress: $data['current_address'] ?? null,
             latitude: isset($data['latitude']) ? (float) $data['latitude'] : null,
             longitude: isset($data['longitude']) ? (float) $data['longitude'] : null,
@@ -76,8 +72,6 @@ final readonly class RegisterUserDTO
             cityId: $this->cityId,
             districtId: $this->districtId,
             residenceAddress: $this->residenceAddress,
-            city: $this->city,
-            district: $this->district,
             currentAddress: $this->currentAddress,
             latitude: $this->latitude,
             longitude: $this->longitude,
@@ -111,8 +105,6 @@ final readonly class RegisterUserDTO
     {
         return array_filter([
             'user_id' => $userId,
-            'city' => $this->city,
-            'district' => $this->district,
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
             // The payload name is residence_address; the stored column

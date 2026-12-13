@@ -1,9 +1,13 @@
 <?php
 
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeRequest;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Database\Seeders\YemenDistrictsSeeder;
+use Database\Seeders\YemenGovernoratesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 
@@ -11,20 +15,32 @@ uses(RefreshDatabase::class);
 
 function recipientCustomer(): User
 {
+    // Seeded here (idempotent) so every test using this helper has the
+    // real governorates/districts available for the city/district ids.
+    test()->seed(YemenGovernoratesSeeder::class);
+    test()->seed(YemenDistrictsSeeder::class);
+
     $user = User::factory()->create([
         'full_name' => 'سارة أحمد',
         'phone' => '777111222',
     ]);
+
+    $sanaa = City::query()->where('code', 'sanaa')->firstOrFail();
+    $hamdan = District::query()->where('code', 'hamdan')->where('city_id', $sanaa->id)->firstOrFail();
+
     Customer::factory()->create([
         'user_id' => $user->id,
-        'city' => 'صنعاء',
-        'district' => 'حدة',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
     ]);
 
     return $user;
 }
 
 test('a customer can look up a registered recipient by phone', function () {
+    $this->seed(YemenGovernoratesSeeder::class);
+    $this->seed(YemenDistrictsSeeder::class);
+
     recipientCustomer();
     $sender = User::factory()->create();
     Sanctum::actingAs($sender);
@@ -34,7 +50,7 @@ test('a customer can look up a registered recipient by phone', function () {
         ->assertJsonPath('recipient.name', 'سارة أحمد')
         ->assertJsonPath('recipient.phone', '777111222')
         ->assertJsonPath('recipient.city', 'صنعاء')
-        ->assertJsonPath('recipient.district', 'حدة');
+        ->assertJsonPath('recipient.district', 'همدان');
 });
 
 test('recipient lookup accepts the international phone form', function () {

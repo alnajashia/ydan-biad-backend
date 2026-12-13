@@ -26,8 +26,8 @@ class EmployeeShipmentResource extends ShipmentResource
             'user_id' => $this->customer->user_id,
             'name' => $this->customer->user?->full_name,
             'phone' => $this->customer->user?->phone,
-            'city' => $this->customer->city,
-            'district' => $this->customer->district,
+            'city' => $this->customer->cityRef?->name_ar,
+            'district' => $this->customer->districtRef?->name_ar,
         ]);
 
         $data['verifications'] = $this->whenLoaded('verifications', fn () => $this->verifications

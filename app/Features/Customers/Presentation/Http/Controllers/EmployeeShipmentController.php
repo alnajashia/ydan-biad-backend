@@ -93,7 +93,7 @@ class EmployeeShipmentController extends Controller
             ->with([
                 'parcels', 'schedule', 'trackingEvents',
                 'senderBranch', 'receiverBranch',
-                'customer.user', 'verifications',
+                'customer.user', 'customer.cityRef', 'customer.districtRef', 'verifications',
             ])
             ->first();
 
