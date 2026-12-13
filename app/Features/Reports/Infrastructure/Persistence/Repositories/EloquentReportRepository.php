@@ -125,10 +125,13 @@ class EloquentReportRepository implements ReportRepositoryInterface
      */
     public function shipmentsReport(ShipmentReportFilterDTO $filter): array
     {
-        $query = Shipment::query()
-            ->with(['senderBranch', 'receiverBranch'])
-            ->withCount('parcels')
-            ->latest();
+        // Filters only: the summary clone below must stay a bare
+        // aggregate query. Adding withCount()/latest() before the
+        // clone leaks `shipments.*` and the parcels_count subselect
+        // into the aggregate SELECT, which MySQL rejects under
+        // only_full_group_by (error 1140) even though SQLite
+        // tolerates it.
+        $query = Shipment::query();
 
         if ($filter->from !== null) {
             $query->where('created_at', '>=', $filter->from);
@@ -154,7 +157,11 @@ class EloquentReportRepository implements ReportRepositoryInterface
             ->first();
 
         return [
-            'shipments' => $query->paginate($filter->perPage),
+            'shipments' => $query
+                ->with(['senderBranch', 'receiverBranch'])
+                ->withCount('parcels')
+                ->latest()
+                ->paginate($filter->perPage),
             'summary' => [
                 'count' => (int) ($summary?->aggregate_count ?? 0),
                 'total_weight' => (float) ($summary?->aggregate_weight ?? 0),

@@ -10,6 +10,7 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -226,6 +227,30 @@ test('the shipments report filters and summarizes the same filtered set', functi
         ->assertJsonCount(2, 'data')
         ->assertJsonPath('meta.last_page', 3)
         ->assertJsonPath('meta.total', 5);
+});
+
+test('the shipments report summary is a bare aggregate query MySQL accepts', function () {
+    // Regression: the summary clone used to inherit withCount() and
+    // latest(), so its SELECT carried `shipments`.* and the
+    // parcels_count subselect next to COUNT(*)/SUM(...) — SQLite
+    // tolerates that, MySQL rejects it under only_full_group_by
+    // (error 1140) and the admin Shipments page 500s. Assert on the
+    // generated SQL, since the test database cannot raise the error.
+    reportsShipment(['total_weight' => 2.0, 'total_price' => 1000]);
+
+    Sanctum::actingAs($this->admin);
+
+    DB::enableQueryLog();
+    $this->getJson('/api/admin/reports/shipments')
+        ->assertOk()
+        ->assertJsonPath('summary.count', 1);
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    $aggregate = $queries->first(fn (string $sql) => str_contains($sql, 'aggregate_count'));
+    expect($aggregate)->not->toBeNull()
+        ->and($aggregate)->not->toContain('parcels_count')
+        ->and($aggregate)->not->toContain('.*');
 });
 
 test('the shipments report rejects invalid filters', function () {
