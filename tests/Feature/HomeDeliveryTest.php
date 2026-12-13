@@ -30,7 +30,7 @@ function homeDeliveryShipment(
     Customer $customer,
     Branch $source,
     Branch $destination,
-    string $status = 'arrived_at_destination_branch',
+    string $status = 'at_destination_branch',
 ): Shipment {
     return Shipment::query()->create([
         'tracking_number' => 'YD-HOME-'.strtoupper(uniqid()),
@@ -84,7 +84,7 @@ test('a customer requests home delivery with a saved address', function () {
         'address_id' => $address->id,
     ])
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'awaiting_delivery')
+        ->assertJsonPath('shipment.status', 'at_destination_branch')
         ->assertJsonPath('shipment.delivery_fee', 500)
         ->assertJsonPath('shipment.delivery_address.source', 'saved')
         ->assertJsonPath('shipment.delivery_address.address_id', $address->id)
@@ -96,7 +96,7 @@ test('a customer requests home delivery with a saved address', function () {
 
     $shipment->refresh();
     expect($shipment->home_delivery_requested_at)->not->toBeNull()
-        ->and($shipment->trackingEvents()->where('status', 'awaiting_delivery')->exists())->toBeTrue();
+        ->and($shipment->trackingEvents()->where('status', 'at_destination_branch')->exists())->toBeTrue();
 });
 
 test('a saved address of another customer cannot be used', function () {
@@ -111,7 +111,7 @@ test('a saved address of another customer cannot be used', function () {
         'address_id' => $foreignAddress->id,
     ])->assertUnprocessable()->assertJsonValidationErrors('address_id');
 
-    expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
+    expect($shipment->refresh()->status->value)->toBe('at_destination_branch');
 });
 
 /*
@@ -140,7 +140,7 @@ test('a customer requests home delivery with a free-form address', function () {
         'longitude' => 45.0187,
     ])
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'awaiting_delivery')
+        ->assertJsonPath('shipment.status', 'at_destination_branch')
         ->assertJsonPath('shipment.delivery_address.source', 'custom')
         ->assertJsonPath('shipment.delivery_address.city_id', $destination->city_id)
         ->assertJsonPath('shipment.delivery_address.district_id', $district->id)
@@ -187,7 +187,7 @@ test('a home delivery request needs one of the two address shapes', function () 
 
 test('home delivery can only be requested at the destination branch', function () {
     [$user, $customer] = homeDeliveryCustomer();
-    $shipment = homeDeliveryShipment($customer, tripsSourceBranch(), tripsDestinationBranch(), 'pending');
+    $shipment = homeDeliveryShipment($customer, tripsSourceBranch(), tripsDestinationBranch(), 'awaiting_pickup');
     $address = homeDeliveryAddress($customer);
 
     Sanctum::actingAs($user);
@@ -242,7 +242,7 @@ test('a customer cancels a home delivery request and the shipment waits at the b
     Sanctum::actingAs($user);
     $this->postJson("/api/customer/shipments/{$shipment->id}/cancel-home-delivery")
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'arrived_at_destination_branch')
+        ->assertJsonPath('shipment.status', 'at_destination_branch')
         ->assertJsonPath('shipment.delivery_address', null)
         ->assertJsonPath('shipment.delivery_fee', null)
         ->assertJsonPath('shipment.home_delivery_requested_at', null);
@@ -369,7 +369,7 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
     $otpCode = $this->postJson("/api/trips/{$trip['id']}/depart")->assertOk()->json('otp_code');
     $this->postJson("/api/trips/{$trip['id']}/arrive", ['code' => $otpCode])->assertOk();
 
-    expect($shipment->refresh()->status->value)->toBe('arrived_at_destination_branch');
+    expect($shipment->refresh()->status->value)->toBe('at_destination_branch');
 
     // 4. The customer asks for home delivery to a saved address.
     $district = District::query()->create([
@@ -390,7 +390,7 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
         'address_id' => $address->id,
     ])
         ->assertOk()
-        ->assertJsonPath('shipment.status', 'awaiting_delivery')
+        ->assertJsonPath('shipment.status', 'at_destination_branch')
         ->assertJsonPath('shipment.delivery_fee', 500)
         ->assertJsonPath('shipment.delivery_address.source', 'saved')
         ->assertJsonPath('shipment.delivery_address.city_id', $destination->city_id)
@@ -418,7 +418,7 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
 
     $shipment->refresh();
     expect($shipment->status->value)->toBe('delivered')
-        ->and($shipment->trackingEvents()->where('status', 'awaiting_delivery')->exists())->toBeTrue()
+        ->and($shipment->trackingEvents()->where('status', 'at_destination_branch')->exists())->toBeTrue()
         ->and($shipment->trackingEvents()->where('status', 'out_for_delivery')->exists())->toBeTrue()
         ->and($shipment->trackingEvents()->where('status', 'delivered')->exists())->toBeTrue();
 });
