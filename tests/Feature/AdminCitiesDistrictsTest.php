@@ -4,6 +4,8 @@ use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Database\Seeders\YemenDistrictsSeeder;
+use Database\Seeders\YemenGovernoratesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 
@@ -169,4 +171,32 @@ test('non-admin users cannot manage cities or districts', function () {
 
     $this->postJson('/api/cities', ['name_ar' => 'ذمار', 'name_en' => 'Dhamar'])->assertForbidden();
     $this->postJson('/api/districts', ['city_id' => 1, 'name_ar' => 'جهران'])->assertForbidden();
+});
+
+test('districts can be filtered by city and the list order is stable', function () {
+    $this->seed(YemenGovernoratesSeeder::class);
+    $this->seed(YemenDistrictsSeeder::class);
+
+    $taiz = City::query()->where('code', 'taiz')->firstOrFail();
+    $hudaydah = City::query()->where('code', 'al_hudaydah')->firstOrFail();
+
+    // Server-side filter returns ALL of the city's districts, not
+    // just the ones that happen to sit in the first page.
+    $this->getJson("/api/districts?city_id={$taiz->id}&per_page=100")
+        ->assertOk()
+        ->assertJsonCount(23, 'data')
+        ->assertJsonPath('meta.total', 23);
+
+    $this->getJson("/api/districts?city_id={$hudaydah->id}&per_page=100")
+        ->assertOk()
+        ->assertJsonCount(26, 'data')
+        ->assertJsonPath('meta.total', 26);
+
+    // The unfiltered list is stably ordered by city then id, so the
+    // first page is deterministic across databases.
+    $page = $this->getJson('/api/districts?per_page=100')->assertOk()->json('data');
+    $cityIds = collect($page)->pluck('city_id')->all();
+    $sorted = $cityIds;
+    sort($sorted);
+    expect($cityIds)->toBe($sorted);
 });
