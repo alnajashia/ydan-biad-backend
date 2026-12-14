@@ -16,6 +16,7 @@ final readonly class UpdateBranchDTO
         public ?int $cityId = null,
         public ?int $districtId = null,
         public ?int $managerEmployeeId = null,
+        public bool $managerEmployeeIdProvided = false,
     ) {}
 
     /**
@@ -33,6 +34,7 @@ final readonly class UpdateBranchDTO
             cityId: isset($data['city_id']) ? (int) $data['city_id'] : null,
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             managerEmployeeId: isset($data['manager_employee_id']) ? (int) $data['manager_employee_id'] : null,
+            managerEmployeeIdProvided: array_key_exists('manager_employee_id', $data),
         );
     }
 
@@ -41,7 +43,7 @@ final readonly class UpdateBranchDTO
      */
     public function toPersistenceArray(): array
     {
-        return array_filter([
+        $data = array_filter([
             'name' => $this->name,
             'status' => $this->status?->value,
             'delivery_price' => $this->deliveryPrice,
@@ -50,7 +52,14 @@ final readonly class UpdateBranchDTO
             'longitude' => $this->longitude,
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
-            'manager_employee_id' => $this->managerEmployeeId,
         ], static fn (mixed $v): bool => $v !== null);
+
+        // Clearing the manager («بدون مدير») sends an explicit null,
+        // which the filter above would drop.
+        if ($this->managerEmployeeIdProvided) {
+            $data['manager_employee_id'] = $this->managerEmployeeId;
+        }
+
+        return $data;
     }
 }

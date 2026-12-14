@@ -19,6 +19,7 @@ class EloquentBranchRepository implements BranchRepositoryInterface
     public function create(array $data): BranchEntity
     {
         $model = Branch::create($data);
+        $this->syncManagerBranch($model, null);
 
         return BranchMapper::toEntity($model);
     }
@@ -29,10 +30,34 @@ class EloquentBranchRepository implements BranchRepositoryInterface
     public function update(int $branchId, array $data): BranchEntity
     {
         $model = Branch::query()->findOrFail($branchId);
+        $previousManagerId = $model->manager_employee_id;
         $model->update($data);
         $model->refresh();
+        $this->syncManagerBranch($model, $previousManagerId);
 
         return BranchMapper::toEntity($model);
+    }
+
+    /**
+     * The branch form is where a branch manager gets his branch:
+     * assigning him here fills employees.branch_id (his profile is
+     * created without one), and replacing/removing him clears it
+     * when it still points at this branch.
+     */
+    private function syncManagerBranch(Branch $branch, ?int $previousManagerId): void
+    {
+        if ($previousManagerId !== null && $previousManagerId !== $branch->manager_employee_id) {
+            Employee::query()
+                ->where('id', $previousManagerId)
+                ->where('branch_id', $branch->id)
+                ->update(['branch_id' => null]);
+        }
+
+        if ($branch->manager_employee_id !== null) {
+            Employee::query()
+                ->where('id', $branch->manager_employee_id)
+                ->update(['branch_id' => $branch->id]);
+        }
     }
 
     public function delete(int $branchId): bool

@@ -17,7 +17,7 @@ test('the jobs table is seeded with the former enum titles', function () {
 
     $this->assertDatabaseHas('jobs', ['name' => 'موظف استقبال']);
     $this->assertDatabaseHas('jobs', ['name' => 'أمين مخزن']);
-    $this->assertDatabaseHas('jobs', ['name' => 'مشرف فرع']);
+    $this->assertDatabaseHas('jobs', ['name' => 'مدير فرع']);
 });
 
 test('an admin can create, show, update and delete a job', function () {

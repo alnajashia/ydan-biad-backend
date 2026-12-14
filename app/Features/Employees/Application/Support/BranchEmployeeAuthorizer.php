@@ -31,7 +31,10 @@ class BranchEmployeeAuthorizer
             ? $this->employees->findByUserId($actor->id)
             : null;
 
-        if ($employee === null) {
+        // A manager not yet assigned to a branch (chosen from the
+        // branch form) has no branch to act on; null here must
+        // never read as the admin's unrestricted scope.
+        if ($employee === null || $employee->branchId === null) {
             abort(403, 'This action is unauthorized.');
         }
 
