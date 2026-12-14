@@ -9,7 +9,7 @@ final readonly class EmployeeEntity
     public function __construct(
         public ?int $id,
         public int $userId,
-        public ?int $branchId,
+        public int $branchId,
         public int $jobId,
         public ?string $employeeNumber = null,
         public ?DateTimeImmutable $createdAt = null,

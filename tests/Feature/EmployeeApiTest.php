@@ -136,47 +136,20 @@ test('a customer cannot read an employee profile', function () {
     $this->getJson('/api/employee/profile')->assertForbidden();
 });
 
-test('a branch manager profile is created without a branch, a regular employee is not', function () {
+test('every employee profile requires a branch, branch managers included', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
     $managerUser = User::factory()->branchManager()->create();
-    $employeeUser = User::factory()->employee()->create();
 
     $this->postJson('/api/employees', [
         'user_id' => $managerUser->id,
-        'job_id' => $this->receptionistJob->id,
-    ])->assertCreated()
-        ->assertJsonPath('employee.branch_id', null);
-
-    $this->postJson('/api/employees', [
-        'user_id' => $employeeUser->id,
         'job_id' => $this->receptionistJob->id,
     ])->assertUnprocessable()
         ->assertJsonValidationErrors('branch_id');
-});
 
-test('assigning a manager from the branch form fills his branch, removing him clears it', function () {
-    Sanctum::actingAs(User::factory()->admin()->create());
-    $managerUser = User::factory()->branchManager()->create();
-
-    $manager = $this->postJson('/api/employees', [
+    $this->postJson('/api/employees', [
         'user_id' => $managerUser->id,
+        'branch_id' => $this->taizBranch->id,
         'job_id' => $this->receptionistJob->id,
-    ])->assertCreated()->json('employee');
-
-    expect(Employee::query()->findOrFail($manager['id'])->branch_id)->toBeNull();
-
-    // The branch form is where the manager is chosen for a branch.
-    $this->patchJson("/api/branches/{$this->taizBranch->id}", [
-        'manager_employee_id' => $manager['id'],
-    ])->assertOk()
-        ->assertJsonPath('branch.manager_employee_id', $manager['id']);
-
-    expect(Employee::query()->findOrFail($manager['id'])->branch_id)
-        ->toBe($this->taizBranch->id);
-
-    $this->patchJson("/api/branches/{$this->taizBranch->id}", [
-        'manager_employee_id' => null,
-    ])->assertOk();
-
-    expect(Employee::query()->findOrFail($manager['id'])->branch_id)->toBeNull();
+    ])->assertCreated()
+        ->assertJsonPath('employee.branch_id', $this->taizBranch->id);
 });

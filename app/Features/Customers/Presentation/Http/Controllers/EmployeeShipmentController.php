@@ -176,7 +176,7 @@ class EmployeeShipmentController extends Controller
     {
         $employee = $this->employees->findByUserId($user->id);
 
-        if ($employee === null || $employee->branchId === null) {
+        if ($employee === null) {
             abort(403, 'This action is unauthorized.');
         }
 
