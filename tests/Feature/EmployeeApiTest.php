@@ -96,7 +96,7 @@ test('an admin can list employees and filter by branch', function () {
 test('an admin can update and delete an employee profile', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
     $employee = Employee::factory()->create(['branch_id' => $this->taizBranch->id]);
-    $supervisorJob = Job::query()->where('name', 'مشرف فرع')->firstOrFail();
+    $supervisorJob = Job::query()->where('name', 'مدير فرع')->firstOrFail();
 
     $this->putJson("/api/employees/{$employee->id}", [
         'branch_id' => $this->sanaaBranch->id,
@@ -105,7 +105,7 @@ test('an admin can update and delete an employee profile', function () {
         ->assertJsonPath('employee.branch_id', $this->sanaaBranch->id)
         ->assertJsonPath('employee.job_id', $supervisorJob->id)
         ->assertJsonPath('employee.job.id', $supervisorJob->id)
-        ->assertJsonPath('employee.job.name', 'مشرف فرع');
+        ->assertJsonPath('employee.job.name', 'مدير فرع');
 
     $this->deleteJson("/api/employees/{$employee->id}")->assertOk();
     $this->assertDatabaseMissing('employees', ['id' => $employee->id]);
@@ -134,4 +134,49 @@ test('a customer cannot read an employee profile', function () {
     Sanctum::actingAs(User::factory()->create());
 
     $this->getJson('/api/employee/profile')->assertForbidden();
+});
+
+test('a branch manager profile is created without a branch, a regular employee is not', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $managerUser = User::factory()->branchManager()->create();
+    $employeeUser = User::factory()->employee()->create();
+
+    $this->postJson('/api/employees', [
+        'user_id' => $managerUser->id,
+        'job_id' => $this->receptionistJob->id,
+    ])->assertCreated()
+        ->assertJsonPath('employee.branch_id', null);
+
+    $this->postJson('/api/employees', [
+        'user_id' => $employeeUser->id,
+        'job_id' => $this->receptionistJob->id,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors('branch_id');
+});
+
+test('assigning a manager from the branch form fills his branch, removing him clears it', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $managerUser = User::factory()->branchManager()->create();
+
+    $manager = $this->postJson('/api/employees', [
+        'user_id' => $managerUser->id,
+        'job_id' => $this->receptionistJob->id,
+    ])->assertCreated()->json('employee');
+
+    expect(Employee::query()->findOrFail($manager['id'])->branch_id)->toBeNull();
+
+    // The branch form is where the manager is chosen for a branch.
+    $this->patchJson("/api/branches/{$this->taizBranch->id}", [
+        'manager_employee_id' => $manager['id'],
+    ])->assertOk()
+        ->assertJsonPath('branch.manager_employee_id', $manager['id']);
+
+    expect(Employee::query()->findOrFail($manager['id'])->branch_id)
+        ->toBe($this->taizBranch->id);
+
+    $this->patchJson("/api/branches/{$this->taizBranch->id}", [
+        'manager_employee_id' => null,
+    ])->assertOk();
+
+    expect(Employee::query()->findOrFail($manager['id'])->branch_id)->toBeNull();
 });
