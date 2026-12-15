@@ -1,6 +1,7 @@
 <?php
 
 use App\Features\Audit\Presentation\Http\Controllers\ActivityLogController;
+use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeRequestController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminShipmentController;
 use App\Features\Customers\Presentation\Http\Controllers\CourierTaskController;
@@ -85,7 +86,12 @@ Route::middleware('auth:sanctum')->group(function () {
             // Admin job-title management (jobs table backing employee profiles)
             Route::apiResource('jobs', JobController::class);
 
-            // Admin parcel-type requests from customers
+            // Admin parcel-type catalog + customer requests for new types
+            Route::get('/admin/parcel-types', [AdminParcelTypeController::class, 'index']);
+            Route::post('/admin/parcel-types', [AdminParcelTypeController::class, 'store']);
+            Route::put('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update']);
+            Route::patch('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update']);
+            Route::delete('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'destroy']);
             Route::get('/admin/parcel-types/requests', [AdminParcelTypeRequestController::class, 'index']);
             Route::post('/admin/parcel-types/requests/{request}/approve', [AdminParcelTypeRequestController::class, 'approve']);
             Route::post('/admin/parcel-types/requests/{request}/reject', [AdminParcelTypeRequestController::class, 'reject']);

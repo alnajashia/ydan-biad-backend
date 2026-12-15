@@ -40,7 +40,7 @@ class LoginUserUseCase
             $this->logFailedAttempt($dto->phone->value, 'account_not_active');
 
             throw ValidationException::withMessages([
-                'phone' => ['This account is not active.'],
+                'phone' => ['حسابك بانتظار تأكيد مدير النظام. سنعلمك برسالة عند تأكيده، ثم يمكنك تسجيل الدخول.'],
             ]);
         }
 
