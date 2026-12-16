@@ -15,6 +15,9 @@ class CustomerNotificationResource extends JsonResource
         return [
             'id' => $this->id,
             'shipment_id' => $this->shipment_id,
+            // Human-readable shipment reference; null when the
+            // notification is not tied to a shipment.
+            'shipment_tracking_number' => $this->shipment?->tracking_number,
             'title' => $this->title,
             'body' => $this->body,
             'is_read' => (bool) $this->is_read,

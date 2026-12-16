@@ -22,6 +22,8 @@ final class CustomerMapper
             longitude: $customer->longitude !== null ? (float) $customer->longitude : null,
             createdAt: $customer->created_at?->toDateTimeImmutable(),
             updatedAt: $customer->updated_at?->toDateTimeImmutable(),
+            fullName: $customer->user?->full_name,
+            phone: $customer->user?->phone,
         );
     }
 }

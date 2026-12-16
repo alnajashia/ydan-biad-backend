@@ -23,6 +23,8 @@ use App\Features\Customers\Presentation\Http\Controllers\RecipientController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCourierAssignmentController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
 use App\Features\Customers\Presentation\Http\Controllers\WarehouseTransferController;
+use App\Features\Employees\Presentation\Http\Controllers\BranchManagerEmployeeController;
+use App\Features\Employees\Presentation\Http\Controllers\BranchManagerRosterController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeController;
 use App\Features\Employees\Presentation\Http\Controllers\EmployeeProfileController;
 use App\Features\Employees\Presentation\Http\Controllers\JobController;
@@ -151,6 +153,19 @@ Route::middleware('auth:sanctum')->group(function () {
         });
         Route::group([], function () {
             Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->middleware('permission:employees.delete');
+        });
+
+        // Branch-manager one-step employee creation (account + profile
+        // in the manager's own branch; role derived from the job) and
+        // the job catalog for its dropdown — no raw IDs in the form.
+        // The courier/driver rosters serve the same rule for the
+        // assignment dropdowns and the trip form: pick by name, never
+        // type a courier, driver, or vehicle ID.
+        Route::group([], function () {
+            Route::post('/branch-manager/employees', [BranchManagerEmployeeController::class, 'store'])->middleware('permission:employees.create');
+            Route::get('/branch-manager/jobs', [BranchManagerEmployeeController::class, 'jobs'])->middleware('permission:employees.create');
+            Route::get('/branch-manager/couriers', [BranchManagerRosterController::class, 'couriers'])->middleware('permission:shipments.assign_courier');
+            Route::get('/branch-manager/drivers', [BranchManagerRosterController::class, 'drivers'])->middleware('permission:trips.manage');
         });
 
         // Pickup-scheduling dates for a branch (holidays + closed days

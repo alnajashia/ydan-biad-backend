@@ -95,6 +95,36 @@ test('shipments of unrelated branches are invisible to the employee', function (
         ->assertNotFound();
 });
 
+test('a branch manager searches own branch shipments and cannot see other branches', function () {
+    $myBranch = tripsSourceBranch();
+    $destination = tripsDestinationBranch();
+    $own = tripsShipment($myBranch, $destination, 'at_source_branch');
+    $foreign = tripsShipment(tripsThirdBranch(), tripsMakeBranch('الحديدة', 'Hodeidah', 'فرع الحديدة للعمليات'), 'at_source_branch');
+
+    $manager = User::factory()->branchManager()->create();
+    Employee::factory()->create(['user_id' => $manager->id, 'branch_id' => $myBranch->id]);
+    Sanctum::actingAs($manager);
+
+    // Own branch's shipments are listed (sender side here)…
+    $this->getJson('/api/employee/shipments/search')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $own->id)
+        ->assertJsonPath('counts.all', 1);
+
+    $this->getJson("/api/employee/shipments/{$own->id}")
+        ->assertOk()
+        ->assertJsonPath('shipment.id', $own->id);
+
+    // …while another branch's shipment stays invisible.
+    $this->getJson('/api/employee/shipments/search?q='.$foreign->tracking_number)
+        ->assertOk()
+        ->assertJsonPath('meta.total', 0);
+
+    $this->getJson("/api/employee/shipments/{$foreign->id}")
+        ->assertNotFound();
+});
+
 test('the employee search filters by status', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();

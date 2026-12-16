@@ -11,11 +11,19 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 class EloquentCustomerRepository implements CustomerRepositoryInterface
 {
     /**
+     * Relations the mapper reads (linked user identity + city/district
+     * codes); eager-loaded everywhere so lists never degrade to N+1.
+     *
+     * @var list<string>
+     */
+    private const RELATIONS = ['user:id,full_name,phone', 'cityRef:id,code', 'districtRef:id,code'];
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function create(array $data): CustomerEntity
     {
-        $model = Customer::create($data);
+        $model = Customer::create($data)->load(self::RELATIONS);
 
         return CustomerMapper::toEntity($model);
     }
@@ -27,7 +35,7 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
     {
         $model = Customer::query()->findOrFail($customerId);
         $model->update($data);
-        $model->refresh();
+        $model->refresh()->load(self::RELATIONS);
 
         return CustomerMapper::toEntity($model);
     }
@@ -45,21 +53,21 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
 
     public function findById(int $id): ?CustomerEntity
     {
-        $model = Customer::query()->find($id);
+        $model = Customer::query()->with(self::RELATIONS)->find($id);
 
         return $model !== null ? CustomerMapper::toEntity($model) : null;
     }
 
     public function findByUserId(int $userId): ?CustomerEntity
     {
-        $model = Customer::query()->where('user_id', $userId)->first();
+        $model = Customer::query()->with(self::RELATIONS)->where('user_id', $userId)->first();
 
         return $model !== null ? CustomerMapper::toEntity($model) : null;
     }
 
     public function findOrCreateForUser(int $userId): CustomerEntity
     {
-        $model = Customer::query()->firstOrCreate(['user_id' => $userId]);
+        $model = Customer::query()->firstOrCreate(['user_id' => $userId])->load(self::RELATIONS);
 
         return CustomerMapper::toEntity($model);
     }
@@ -69,7 +77,7 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
      */
     public function paginate(int $perPage = 15): LengthAwarePaginator
     {
-        $paginator = Customer::query()->latest()->paginate($perPage);
+        $paginator = Customer::query()->with(self::RELATIONS)->latest()->paginate($perPage);
 
         $paginator->setCollection(
             $paginator->getCollection()->map(

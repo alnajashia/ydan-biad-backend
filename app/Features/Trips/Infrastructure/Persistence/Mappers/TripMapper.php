@@ -44,6 +44,8 @@ final class TripMapper
             shipments: $shipments,
             createdAt: $trip->created_at?->toDateTimeImmutable(),
             updatedAt: $trip->updated_at?->toDateTimeImmutable(),
+            driverName: $trip->driver?->full_name,
+            driverPhone: $trip->driver?->phone,
         );
     }
 }
