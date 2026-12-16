@@ -50,8 +50,28 @@ class StoreCustomerShipmentRequest extends FormRequest
             'pickup_area_name' => ['nullable', 'string', 'max:255'],
             'pickup_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'pickup_longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'pickup_date' => ['required', 'date'],
-            'pickup_slot' => ['required', new Enum(PickupTimeSlot::class)],
+            // Pickup city/district decide which branches see the
+            // shipment in the pickup queue; required when the sender
+            // asks for pickup from another address (for the registered
+            // address they are derived from the profile server-side).
+            'pickup_city_id' => [
+                'nullable', 'integer', Rule::exists('cities', 'id'),
+                Rule::requiredIf(fn (): bool => $this->input('pickup_method') === PickupMethod::AnotherAddress->value),
+            ],
+            'pickup_district_id' => [
+                'nullable', 'integer',
+                Rule::exists('districts', 'id')->where(
+                    fn ($query) => $query->when(
+                        $this->filled('pickup_city_id'),
+                        fn ($q) => $q->where('city_id', $this->input('pickup_city_id')),
+                    ),
+                ),
+                Rule::requiredIf(fn (): bool => $this->input('pickup_method') === PickupMethod::AnotherAddress->value),
+            ],
+            // Date only for home pickup; the time-slot feature was
+            // removed (one period system-wide), so neither is required.
+            'pickup_date' => ['nullable', 'date'],
+            'pickup_slot' => ['nullable', new Enum(PickupTimeSlot::class)],
             'pickup_note' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'parcels' => ['required', 'array', 'min:1'],

@@ -22,7 +22,6 @@ function reportsBranch(string $name, string $status = 'active'): Branch
     return Branch::query()->create([
         'name' => $name,
         'status' => $status,
-        'delivery_price' => 0,
         'city_id' => $city->id,
     ]);
 }

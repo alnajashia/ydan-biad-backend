@@ -3,6 +3,8 @@
 namespace App\Features\Locations\Presentation\Http\Controllers;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Locations\Application\DTOs\CreateBranchDTO;
 use App\Features\Locations\Application\DTOs\UpdateBranchDTO;
 use App\Features\Locations\Application\Services\BranchService;
@@ -33,7 +35,20 @@ class BranchController extends Controller
     {
         $branch = $this->branchService->create(CreateBranchDTO::toDto($request->validated()));
 
-        return response()->json(['branch' => new BranchResource($branch)], 201);
+        // Creating a branch where neither the district nor the city
+        // has a delivery price is allowed; the intra-city fee then
+        // defaults to zero until the admin sets a price.
+        $districtPrice = $branch->districtId !== null
+            ? District::query()->whereKey($branch->districtId)->value('delivery_price')
+            : null;
+        $cityPrice = City::query()->whereKey($branch->cityId)->value('delivery_price');
+
+        return response()->json([
+            'branch' => new BranchResource($branch),
+            'warning' => $districtPrice === null && $cityPrice === null
+                ? 'لا يوجد سعر توصيل داخل المدينة لهذه المديرية أو المدينة، وسيُعتمد سعر التوصيل صفراً حتى يتم إدخاله.'
+                : null,
+        ], 201);
     }
 
     public function show(int $branch): JsonResponse

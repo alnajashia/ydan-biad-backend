@@ -3,12 +3,14 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\Services\PickupLocationService;
 use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -23,6 +25,7 @@ class CreateCustomerShipmentUseCase
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
         private readonly ShipmentPricingService $pricing,
+        private readonly PickupLocationService $pickupLocation,
     ) {}
 
     public function execute(User $user, CreateShipmentDTO $dto): Shipment
@@ -47,18 +50,23 @@ class CreateCustomerShipmentUseCase
         $user = $senderUser;
 
         return DB::transaction(function () use ($user, $customerId, $dto, $createdByEmployeeId): Shipment {
-            $senderBranch = $dto->senderBranchId !== null
-                ? Branch::query()->find($dto->senderBranchId)
-                : null;
+            // The sender branch is NOT assigned at creation: any branch
+            // in the pickup district may serve the pickup, and
+            // sender_branch_id is set only when a branch employee
+            // confirms physical receipt (2026-12-16 redesign). A
+            // sender_branch_id sent by older clients is ignored.
             $receiverBranch = $dto->receiverBranchId !== null
                 ? Branch::query()->find($dto->receiverBranchId)
                 : ($dto->pickupBranchName !== null
                     ? Branch::query()->where('name', $dto->pickupBranchName)->first()
                     : null);
 
-            $shippingPrice = ($senderBranch && $receiverBranch)
+            $customer = Customer::query()->find($customerId);
+            $pickup = $this->pickupLocation->resolve($dto, $customer);
+
+            $shippingPrice = ($pickup['source_city_id'] !== null && $receiverBranch)
                 ? ShippingPrice::query()
-                    ->where('source_city_id', $senderBranch->city_id)
+                    ->where('source_city_id', $pickup['source_city_id'])
                     ->where('destination_city_id', $receiverBranch->city_id)
                     ->first()
                 : null;
@@ -68,14 +76,12 @@ class CreateCustomerShipmentUseCase
                 $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
             }
 
-            // Home pickup (the sender's registered address or another
-            // address) means the courier collects from the sender's home:
-            // the sender branch intra-city delivery fee applies. When the
-            // sender brings the shipment to the branch (branch_dropoff),
-            // no delivery fee is charged.
+            // Home pickup (registered or another address) adds the
+            // intra-city pickup fee from the pickup district/city;
+            // branch dropoff charges transport only.
             $homePickup = $dto->pickupMethod !== PickupMethod::BranchDropoff;
 
-            $totalPrice = $this->pricing->calculate($shippingPrice, $senderBranch, $totalWeight, $homePickup)->total;
+            $totalPrice = $this->pricing->calculate($shippingPrice, $pickup['pickup_fee'], $totalWeight, $homePickup)->total;
 
             $shipment = Shipment::create([
                 'tracking_number' => $this->generateTrackingNumber(),
@@ -85,7 +91,9 @@ class CreateCustomerShipmentUseCase
                 'recipient_name' => $dto->recipientName,
                 'recipient_phone' => $dto->recipientPhone,
                 'recipient_alt_phone' => $dto->recipientAltPhone,
-                'sender_branch_id' => $senderBranch?->id,
+                'sender_branch_id' => null,
+                'pickup_city_id' => $pickup['pickup_city_id'],
+                'pickup_district_id' => $pickup['pickup_district_id'],
                 'receiver_branch_id' => $receiverBranch?->id,
                 'pickup_branch_name' => $dto->pickupBranchName ?? $receiverBranch?->name,
                 'pickup_method' => $dto->pickupMethod,
@@ -117,12 +125,14 @@ class CreateCustomerShipmentUseCase
                 ]);
             }
 
-            $shipment->schedule()->create([
-                'schedule_type' => 'pickup',
-                'scheduled_date' => $dto->pickupDate,
-                'time_slot' => $dto->pickupSlot,
-                'notes' => $dto->notes,
-            ]);
+            if ($dto->pickupDate !== null) {
+                $shipment->schedule()->create([
+                    'schedule_type' => 'pickup',
+                    'scheduled_date' => $dto->pickupDate,
+                    'time_slot' => $dto->pickupSlot?->value ?? 'afternoon',
+                    'notes' => $dto->notes,
+                ]);
+            }
 
             $shipment->trackingEvents()->create([
                 'status' => ShipmentStatus::AwaitingPickup->value,
@@ -160,7 +170,7 @@ class CreateCustomerShipmentUseCase
                 ]);
             }
 
-            return $shipment->load(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch']);
+            return $shipment->load(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch', 'pickupCity', 'pickupDistrict']);
         });
     }
 

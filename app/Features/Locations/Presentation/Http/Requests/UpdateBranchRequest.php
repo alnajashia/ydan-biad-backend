@@ -31,7 +31,6 @@ class UpdateBranchRequest extends FormRequest
                 Rule::unique('branches', 'name')->ignore($branchId),
             ],
             'status' => ['sometimes', 'nullable', new Enum(BranchStatus::class)],
-            'delivery_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'address_details' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],

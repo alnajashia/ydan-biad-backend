@@ -23,10 +23,12 @@ final readonly class CreateShipmentDTO
         public ?string $pickupAreaName,
         public ?float $pickupLatitude,
         public ?float $pickupLongitude,
-        public string $pickupDate,
-        public PickupTimeSlot $pickupSlot,
+        public ?string $pickupDate,
+        public ?PickupTimeSlot $pickupSlot,
         public ?string $notes,
         public array $parcels,
+        public ?int $pickupCityId = null,
+        public ?int $pickupDistrictId = null,
     ) {}
 
     /**
@@ -52,8 +54,10 @@ final readonly class CreateShipmentDTO
             pickupAreaName: $data['pickup_area_name'] ?? null,
             pickupLatitude: isset($data['pickup_latitude']) ? (float) $data['pickup_latitude'] : null,
             pickupLongitude: isset($data['pickup_longitude']) ? (float) $data['pickup_longitude'] : null,
-            pickupDate: $data['pickup_date'] ?? now()->addDay()->format('Y-m-d'),
-            pickupSlot: PickupTimeSlot::from($data['pickup_slot'] ?? PickupTimeSlot::Afternoon->value),
+            pickupDate: $data['pickup_date'] ?? null,
+            pickupSlot: isset($data['pickup_slot']) ? PickupTimeSlot::tryFrom($data['pickup_slot']) : null,
+            pickupCityId: isset($data['pickup_city_id']) ? (int) $data['pickup_city_id'] : null,
+            pickupDistrictId: isset($data['pickup_district_id']) ? (int) $data['pickup_district_id'] : null,
             notes: $data['pickup_note'] ?? $data['notes'] ?? null,
             parcels: $parcels,
         );

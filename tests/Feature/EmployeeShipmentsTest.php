@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -242,7 +243,8 @@ test('transferring a missing shipment is a 404 and profile-less employees are re
 test('an employee creates a shipment for a walk-in customer with the customer flow price', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
-    $source->update(['delivery_price' => 300]);
+    // Intra-city pickup fee lives on the pickup city now.
+    City::query()->whereKey($source->city_id)->update(['delivery_price' => 300]);
 
     ShippingPrice::query()->create([
         'source_city_id' => $source->city_id,
@@ -256,9 +258,9 @@ test('an employee creates a shipment for a walk-in customer with the customer fl
     $payload = [
         'recipient_name' => 'محمد عبدالله',
         'recipient_phone' => '777123456',
-        'sender_branch_id' => $source->id,
         'receiver_branch_id' => $destination->id,
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_person' => 'أحمد علي',
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-10',
@@ -295,7 +297,7 @@ test('an employee creates a shipment for a walk-in customer with the customer fl
         ->assertJsonPath('shipment.created_by_employee_id', $employee->id)
         ->json('shipment');
 
-    // Price parity: 200/kg × 2kg + sender branch home-pickup fee 300 = 700.
+    // Price parity: 200/kg × 2kg + pickup-city home-pickup fee 300 = 700.
     expect((float) $created['total_price'])->toBe(700.0)
         ->and((float) $created['total_price'])->toBe((float) $customerFlowPrice);
 
@@ -324,6 +326,7 @@ test('employee creation validates the customer and requires a profile', function
         'recipient_name' => 'محمد عبدالله',
         'recipient_phone' => '777123456',
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_date' => '2026-12-10',
         'pickup_slot' => 'afternoon',
         'parcels' => [['type' => 'documents', 'weight' => 1.0]],
@@ -338,6 +341,7 @@ test('employee creation validates the customer and requires a profile', function
         'recipient_name' => 'محمد عبدالله',
         'recipient_phone' => '777123456',
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_date' => '2026-12-10',
         'pickup_slot' => 'afternoon',
         'parcels' => [['type' => 'documents', 'weight' => 1.0]],

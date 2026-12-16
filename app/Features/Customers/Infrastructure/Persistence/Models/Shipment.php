@@ -26,6 +26,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'sender_branch_id',
     'receiver_branch_id',
     'pickup_branch_name',
+    'pickup_city_id',
+    'pickup_district_id',
+    'pickup_assigned_branch_id',
     'pickup_method',
     'pickup_person',
     'pickup_address',
@@ -67,6 +70,21 @@ class Shipment extends Model
     public function receiverBranch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'receiver_branch_id');
+    }
+
+    public function pickupCity(): BelongsTo
+    {
+        return $this->belongsTo(City::class, 'pickup_city_id');
+    }
+
+    public function pickupDistrict(): BelongsTo
+    {
+        return $this->belongsTo(District::class, 'pickup_district_id');
+    }
+
+    public function pickupAssignedBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'pickup_assigned_branch_id');
     }
 
     public function shippingPrice(): BelongsTo

@@ -179,7 +179,6 @@ class TestBranchesAndEmployeesSeeder extends Seeder
                 ['name' => $row['branch']],
                 [
                     'status' => BranchStatus::Active,
-                    'delivery_price' => 500,
                     'address_details' => "الشارع الرئيسي، مديرية {$row['district_ar']}",
                     'latitude' => $row['latitude'],
                     'longitude' => $row['longitude'],

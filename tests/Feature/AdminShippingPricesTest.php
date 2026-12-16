@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,12 +20,17 @@ function createShipmentForTotal(User $customer, Branch $sender, Branch $receiver
 {
     Sanctum::actingAs($customer);
 
+    $district = District::query()->firstOrCreate(
+        ['city_id' => $sender->city_id, 'name_ar' => 'مديرية الاستلام'],
+    );
+
     $response = test()->postJson('/api/customer/shipments', [
         'recipient_name' => 'محمد عبدالله',
         'recipient_phone' => '777123456',
-        'sender_branch_id' => $sender->id,
         'receiver_branch_id' => $receiver->id,
         'pickup_method' => $pickupMethod,
+        'pickup_city_id' => $sender->city_id,
+        'pickup_district_id' => $district->id,
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-10',
         'pickup_slot' => 'afternoon',
@@ -106,10 +112,10 @@ test('non-admin users cannot manage shipping prices', function () {
 
 test('shipment totals follow the admin-managed per-kg pricing formula', function () {
     $sender = Branch::create([
-        'name' => 'فرع الإرسال', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityA->id,
+        'name' => 'فرع الإرسال', 'status' => 'active', 'city_id' => $this->cityA->id,
     ]);
     $receiver = Branch::create([
-        'name' => 'فرع الاستلام', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityB->id,
+        'name' => 'فرع الاستلام', 'status' => 'active', 'city_id' => $this->cityB->id,
     ]);
     $customer = User::factory()->create();
 
@@ -124,10 +130,10 @@ test('shipment totals follow the admin-managed per-kg pricing formula', function
     // Home pickup (another_address): 200 × 3kg + 0 delivery fee = 600
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(600.0);
 
-    // The sender branch intra-city delivery fee is added for home pickup:
+    // The pickup city intra-city delivery fee is added for home pickup:
     // 600 + 500 = 1100
     Sanctum::actingAs($this->admin);
-    $this->patchJson("/api/branches/{$sender->id}", ['delivery_price' => 500])->assertOk();
+    $this->patchJson("/api/cities/{$this->cityA->id}", ['delivery_price' => 500])->assertOk();
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(1100.0);
 
     // But when the sender brings the shipment to the branch themselves
@@ -138,16 +144,16 @@ test('shipment totals follow the admin-managed per-kg pricing formula', function
     // Changing the admin per-kg rate changes new shipment totals: 300 × 3 + 0 = 900
     Sanctum::actingAs($this->admin);
     $this->patchJson("/api/prices/{$price['id']}", ['price_per_kg' => 300])->assertOk();
-    $this->patchJson("/api/branches/{$sender->id}", ['delivery_price' => 0])->assertOk();
+    $this->patchJson("/api/cities/{$this->cityA->id}", ['delivery_price' => 0])->assertOk();
     expect(createShipmentForTotal($customer, $sender, $receiver, 3.0))->toBe(900.0);
 });
 
 test('shipment pricing falls back to defaults when no price row matches the route', function () {
     $sender = Branch::create([
-        'name' => 'فرع مصدر', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityA->id,
+        'name' => 'فرع مصدر', 'status' => 'active', 'city_id' => $this->cityA->id,
     ]);
     $receiver = Branch::create([
-        'name' => 'فرع وجهة', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityB->id,
+        'name' => 'فرع وجهة', 'status' => 'active', 'city_id' => $this->cityB->id,
     ]);
     $customer = User::factory()->create();
 
@@ -166,10 +172,10 @@ test('creating a price without a per-kg rate is rejected', function () {
 
 test('a legacy price row without a per-kg rate falls back to the default rate', function () {
     $sender = Branch::create([
-        'name' => 'فرع مصدر ٢', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityA->id,
+        'name' => 'فرع مصدر ٢', 'status' => 'active', 'city_id' => $this->cityA->id,
     ]);
     $receiver = Branch::create([
-        'name' => 'فرع وجهة ٢', 'status' => 'active', 'delivery_price' => 0, 'city_id' => $this->cityB->id,
+        'name' => 'فرع وجهة ٢', 'status' => 'active', 'city_id' => $this->cityB->id,
     ]);
     ShippingPrice::create([
         'source_city_id' => $this->cityA->id,

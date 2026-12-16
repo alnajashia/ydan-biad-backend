@@ -14,6 +14,7 @@ final class CityMapper
             nameAr: $city->name_ar,
             nameEn: $city->name_en,
             code: $city->code,
+            deliveryPrice: $city->delivery_price !== null ? (float) $city->delivery_price : null,
             createdAt: $city->created_at?->toDateTimeImmutable(),
             updatedAt: $city->updated_at?->toDateTimeImmutable(),
         );

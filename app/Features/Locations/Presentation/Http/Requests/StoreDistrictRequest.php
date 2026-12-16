@@ -33,6 +33,7 @@ class StoreDistrictRequest extends FormRequest
                 'regex:/^[a-z0-9_]+$/',
                 Rule::unique('districts', 'code')->where('city_id', $this->input('city_id')),
             ],
+            'delivery_price' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Customers\Application\Services\PickupLocationService;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
@@ -22,16 +23,16 @@ use Illuminate\Validation\ValidationException;
  * shipment as a JSON snapshot, so later edits to the saved address can
  * never rewrite what the courier was told to deliver to.
  *
- * The delivery fee is the receiver branch's delivery_price. That fee is
- * already part of the shipment's priced total (the pricing formula
- * always includes the receiver branch delivery fee), so requesting
- * home delivery never changes total_price — the fee is recorded on
- * the shipment for transparency.
+ * The delivery fee is the intra-city fee of the delivery address's
+ * district, falling back to its city, then zero (branch delivery_price
+ * was removed 2026-12-16). It is recorded on the shipment for
+ * transparency and never changes total_price.
  */
 class RequestHomeDeliveryUseCase
 {
     public function __construct(
         private readonly ActivityLogger $activity,
+        private readonly PickupLocationService $pickupLocation,
     ) {}
 
     /**
@@ -50,9 +51,10 @@ class RequestHomeDeliveryUseCase
             ? $this->snapshotFromSavedAddress($shipment, (int) $data['address_id'])
             : $this->snapshotFromFreeForm($data);
 
-        $deliveryFee = $shipment->receiverBranch !== null
-            ? (float) $shipment->receiverBranch->delivery_price
-            : 0.0;
+        $deliveryFee = $this->pickupLocation->feeFor(
+            isset($snapshot['city_id']) ? (int) $snapshot['city_id'] : null,
+            isset($snapshot['district_id']) ? (int) $snapshot['district_id'] : null,
+        );
 
         $shipment->update([
             'status' => ShipmentStatus::AtDestinationBranch,
