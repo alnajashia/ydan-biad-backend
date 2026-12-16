@@ -2,13 +2,16 @@
 
 namespace App\Features\Permissions\Application\Services;
 
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Permissions\Domain\PermissionCatalog;
+use App\Features\Permissions\Infrastructure\Persistence\Models\JobPermission;
 use App\Features\Permissions\Infrastructure\Persistence\Models\UserPermission;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Effective permission = per-user override ?? role default.
+ * Effective permission = per-user override ?? job grant/deny (via the
+ * employee's job title) ?? role default.
  * Admins bypass everything (all permissions effective).
  */
 class PermissionService
@@ -30,6 +33,18 @@ class PermissionService
 
         if ($override !== null) {
             return (bool) $override;
+        }
+
+        $jobId = $this->jobIdFor($user);
+        if ($jobId !== null) {
+            $jobGrant = JobPermission::query()
+                ->where('job_id', $jobId)
+                ->where('permission_code', $code)
+                ->value('granted');
+
+            if ($jobGrant !== null) {
+                return (bool) $jobGrant;
+            }
         }
 
         return DB::table('role_permissions')
@@ -56,15 +71,82 @@ class PermissionService
         $overrides = UserPermission::query()
             ->where('user_id', $user->id)
             ->pluck('granted', 'permission_code');
+        $jobOverrides = collect($this->jobOverridesFor($user));
 
         $effective = [];
         foreach ($codes as $code) {
-            $effective[$code] = $overrides->has($code)
-                ? (bool) $overrides[$code]
-                : in_array($code, $roleGrants, true);
+            $effective[$code] = match (true) {
+                $overrides->has($code) => (bool) $overrides[$code],
+                $jobOverrides->has($code) => (bool) $jobOverrides[$code],
+                default => in_array($code, $roleGrants, true),
+            };
         }
 
         return $effective;
+    }
+
+    /**
+     * The job title held by the user's employee profile, if any.
+     */
+    public function jobIdFor(User $user): ?int
+    {
+        $jobId = $user->employee()->value('job_id');
+
+        return $jobId === null ? null : (int) $jobId;
+    }
+
+    /**
+     * @return array<string, bool> the explicit overrides of the user's job
+     */
+    public function jobOverridesFor(User $user): array
+    {
+        $jobId = $this->jobIdFor($user);
+
+        if ($jobId === null) {
+            return [];
+        }
+
+        return JobPermission::query()
+            ->where('job_id', $jobId)
+            ->pluck('granted', 'permission_code')
+            ->map(fn ($granted) => (bool) $granted)
+            ->all();
+    }
+
+    /**
+     * @return array<string, bool> only the explicit overrides of a job
+     */
+    public function overridesForJob(Job $job): array
+    {
+        return JobPermission::query()
+            ->where('job_id', $job->id)
+            ->pluck('granted', 'permission_code')
+            ->map(fn ($granted) => (bool) $granted)
+            ->all();
+    }
+
+    /**
+     * @param  array<string, bool|null>  $overrides  null removes the override
+     */
+    public function setJobOverrides(Job $job, array $overrides): void
+    {
+        foreach ($overrides as $code => $granted) {
+            if (! PermissionCatalog::exists($code)) {
+                continue;
+            }
+
+            if ($granted === null) {
+                JobPermission::query()
+                    ->where('job_id', $job->id)
+                    ->where('permission_code', $code)
+                    ->delete();
+            } else {
+                JobPermission::query()->updateOrCreate(
+                    ['job_id' => $job->id, 'permission_code' => $code],
+                    ['granted' => $granted],
+                );
+            }
+        }
     }
 
     /**
