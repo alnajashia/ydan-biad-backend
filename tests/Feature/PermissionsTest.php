@@ -2,8 +2,10 @@
 
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Permissions\Application\Services\PermissionService;
+use App\Features\Permissions\Domain\PermissionCatalog;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -27,6 +29,44 @@ test('role defaults preserve previous access', function () {
     Sanctum::actingAs($keeper);
     $this->getJson('/api/warehouse/transfers')->assertOk();
     $this->getJson('/api/employees')->assertForbidden();
+});
+
+test('branch manager defaults include shipments.view', function () {
+    expect(PermissionCatalog::roleDefaults()['branch_manager'])
+        ->toContain('shipments.view');
+
+    $manager = User::factory()->branchManager()->create();
+    expect(app(PermissionService::class)->has($manager, 'shipments.view'))->toBeTrue();
+
+    $this->assertDatabaseHas('role_permissions', [
+        'role' => 'branch_manager',
+        'permission_code' => 'shipments.view',
+    ]);
+});
+
+test('shipments.view grant migration backfills an already-seeded database idempotently', function () {
+    // Simulate a database seeded before the grant existed.
+    DB::table('role_permissions')
+        ->where('role', 'branch_manager')
+        ->where('permission_code', 'shipments.view')
+        ->delete();
+
+    $migration = require database_path('migrations/2026_12_17_011000_grant_shipments_view_to_branch_manager_role.php');
+
+    $migration->up();
+    $migration->up();
+
+    expect(DB::table('role_permissions')
+        ->where('role', 'branch_manager')
+        ->where('permission_code', 'shipments.view')
+        ->count())->toBe(1);
+
+    $migration->down();
+
+    $this->assertDatabaseMissing('role_permissions', [
+        'role' => 'branch_manager',
+        'permission_code' => 'shipments.view',
+    ]);
 });
 
 test('admin bypasses every permission', function () {
