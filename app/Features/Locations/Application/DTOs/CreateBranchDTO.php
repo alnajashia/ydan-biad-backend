@@ -9,7 +9,6 @@ final readonly class CreateBranchDTO
     public function __construct(
         public string $name,
         public BranchStatus $status,
-        public float $deliveryPrice,
         public ?string $addressDetails,
         public ?float $latitude,
         public ?float $longitude,
@@ -26,7 +25,6 @@ final readonly class CreateBranchDTO
         return new self(
             name: $data['name'],
             status: isset($data['status']) ? BranchStatus::from($data['status']) : BranchStatus::Active,
-            deliveryPrice: isset($data['delivery_price']) ? (float) $data['delivery_price'] : 0.0,
             addressDetails: $data['address_details'] ?? null,
             latitude: isset($data['latitude']) ? (float) $data['latitude'] : null,
             longitude: isset($data['longitude']) ? (float) $data['longitude'] : null,
@@ -44,7 +42,6 @@ final readonly class CreateBranchDTO
         return array_filter([
             'name' => $this->name,
             'status' => $this->status->value,
-            'delivery_price' => $this->deliveryPrice,
             'address_details' => $this->addressDetails,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,

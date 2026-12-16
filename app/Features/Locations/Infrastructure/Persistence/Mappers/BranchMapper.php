@@ -13,7 +13,6 @@ final class BranchMapper
             id: $branch->id,
             name: $branch->name,
             status: $branch->status,
-            deliveryPrice: (float) $branch->delivery_price,
             addressDetails: $branch->address_details,
             latitude: $branch->latitude !== null ? (float) $branch->latitude : null,
             longitude: $branch->longitude !== null ? (float) $branch->longitude : null,

@@ -22,7 +22,6 @@ class StoreBranchRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('branches', 'name')],
             'status' => ['nullable', new Enum(BranchStatus::class)],
-            'delivery_price' => ['nullable', 'numeric', 'min:0'],
             'address_details' => ['nullable', 'string', 'max:1000'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],

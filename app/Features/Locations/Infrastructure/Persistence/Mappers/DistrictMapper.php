@@ -15,6 +15,7 @@ final class DistrictMapper
             nameAr: $district->name_ar,
             nameEn: $district->name_en,
             code: $district->code,
+            deliveryPrice: $district->delivery_price !== null ? (float) $district->delivery_price : null,
             createdAt: $district->created_at?->toDateTimeImmutable(),
             updatedAt: $district->updated_at?->toDateTimeImmutable(),
         );

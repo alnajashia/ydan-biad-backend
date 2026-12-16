@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name',
     'status',
-    'delivery_price',
     'address_details',
     'latitude',
     'longitude',
@@ -59,7 +58,6 @@ class Branch extends Model
     {
         return [
             'status' => BranchStatus::class,
-            'delivery_price' => 'float',
             'latitude' => 'float',
             'longitude' => 'float',
         ];

@@ -40,6 +40,7 @@ class UpdateCityRequest extends FormRequest
                 'regex:/^[a-z0-9_]+$/',
                 Rule::unique('cities', 'code')->ignore($cityId),
             ],
+            'delivery_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ];
     }
 }

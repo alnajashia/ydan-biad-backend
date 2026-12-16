@@ -11,7 +11,6 @@ final readonly class BranchEntity
         public ?int $id,
         public string $name,
         public BranchStatus $status,
-        public float $deliveryPrice,
         public ?string $addressDetails,
         public ?float $latitude,
         public ?float $longitude,

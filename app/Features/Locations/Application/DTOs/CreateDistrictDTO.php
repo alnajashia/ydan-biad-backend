@@ -9,6 +9,7 @@ final readonly class CreateDistrictDTO
         public string $nameAr,
         public ?string $nameEn,
         public ?string $code = null,
+        public ?float $deliveryPrice = null,
     ) {}
 
     /**
@@ -21,6 +22,7 @@ final readonly class CreateDistrictDTO
             nameAr: $data['name_ar'],
             nameEn: $data['name_en'] ?? null,
             code: $data['code'] ?? null,
+            deliveryPrice: isset($data['delivery_price']) ? (float) $data['delivery_price'] : null,
         );
     }
 
@@ -34,6 +36,7 @@ final readonly class CreateDistrictDTO
             'name_ar' => $this->nameAr,
             'name_en' => $this->nameEn,
             'code' => $this->code,
+            'delivery_price' => $this->deliveryPrice,
         ], static fn (mixed $v): bool => $v !== null);
     }
 }

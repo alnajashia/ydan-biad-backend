@@ -11,6 +11,7 @@ final readonly class CityEntity
         public string $nameAr,
         public string $nameEn,
         public ?string $code = null,
+        public ?float $deliveryPrice = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {}

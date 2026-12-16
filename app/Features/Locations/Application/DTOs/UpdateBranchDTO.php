@@ -9,7 +9,6 @@ final readonly class UpdateBranchDTO
     public function __construct(
         public ?string $name = null,
         public ?BranchStatus $status = null,
-        public ?float $deliveryPrice = null,
         public ?string $addressDetails = null,
         public ?float $latitude = null,
         public ?float $longitude = null,
@@ -27,7 +26,6 @@ final readonly class UpdateBranchDTO
         return new self(
             name: $data['name'] ?? null,
             status: isset($data['status']) ? BranchStatus::from($data['status']) : null,
-            deliveryPrice: isset($data['delivery_price']) ? (float) $data['delivery_price'] : null,
             addressDetails: $data['address_details'] ?? null,
             latitude: isset($data['latitude']) ? (float) $data['latitude'] : null,
             longitude: isset($data['longitude']) ? (float) $data['longitude'] : null,
@@ -46,7 +44,6 @@ final readonly class UpdateBranchDTO
         $data = array_filter([
             'name' => $this->name,
             'status' => $this->status?->value,
-            'delivery_price' => $this->deliveryPrice,
             'address_details' => $this->addressDetails,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,

@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -48,18 +49,30 @@ class VerifyShipmentCustodyUseCase
      */
     public function verifyBranchHandover(User $actor, Shipment $shipment, string $code): array
     {
-        if (! $this->isEmployeeOfBranch(
-            $actor,
-            $shipment->sender_branch_id ?? $shipment->receiver_branch_id,
-        )) {
+        $employeeBranchId = $this->employeeBranchId($actor);
+
+        // The receiving branch becomes the sender branch. A courier
+        // brings the shipment to the branch that claimed the pickup;
+        // a branch-dropoff customer may use ANY branch. Once the
+        // sender branch is set, only its employees confirm receipt.
+        $expectedBranchId = $shipment->sender_branch_id ?? $shipment->pickup_assigned_branch_id;
+
+        if ($employeeBranchId === null
+            || ($expectedBranchId !== null && $employeeBranchId !== $expectedBranchId)) {
             abort(403, 'This action is unauthorized.');
         }
+
+        $isDropoff = $shipment->pickup_method === PickupMethod::BranchDropoff;
 
         /** @var ShipmentVerification|null $verification */
         $verification = $shipment->verifications()
             ->where('verification_type', VerificationType::PickupFromCustomer)
             ->where('code', $code)
-            ->whereNotNull('verified_at')
+            // Courier path: the courier must already have collected
+            // the shipment (code verified at pickup). Dropoff path:
+            // the customer hands it over here, so this confirmation
+            // is the first verification of the code.
+            ->when(! $isDropoff, fn ($query) => $query->whereNotNull('verified_at'))
             ->first();
 
         if ($verification === null || $verification->expires_at->isPast()) {
@@ -68,15 +81,22 @@ class VerifyShipmentCustodyUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $actor): array {
+        return DB::transaction(function () use ($shipment, $actor, $verification, $employeeBranchId): array {
             $oldStatus = $shipment->status;
 
-            $shipment->update(['status' => ShipmentStatus::AtSourceBranch]);
+            if ($verification->verified_at === null) {
+                $verification->update(['verified_at' => now()]);
+            }
+
+            $shipment->update([
+                'status' => ShipmentStatus::AtSourceBranch,
+                'sender_branch_id' => $employeeBranchId,
+            ]);
 
             $shipment->trackingEvents()->create([
                 'status' => ShipmentStatus::AtSourceBranch->value,
                 'title' => 'تم استلام الشحنة في الفرع',
-                'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة من المندوب في الفرع.',
+                'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة في الفرع.',
                 'occurred_at' => now(),
             ]);
 
@@ -196,18 +216,23 @@ class VerifyShipmentCustodyUseCase
             || $shipment->delivery_courier_id === $actor->id;
     }
 
-    private function isEmployeeOfBranch(User $actor, ?int $branchId): bool
+    private function employeeBranchId(User $actor): ?int
     {
         if ($actor->role !== UserRole::Employee) {
+            return null;
+        }
+
+        return $this->employees->findByUserId($actor->id)?->branchId;
+    }
+
+    private function isEmployeeOfBranch(User $actor, ?int $branchId): bool
+    {
+        $employeeBranchId = $this->employeeBranchId($actor);
+
+        if ($employeeBranchId === null) {
             return false;
         }
 
-        $employee = $this->employees->findByUserId($actor->id);
-
-        if ($employee === null) {
-            return false;
-        }
-
-        return $branchId === null || $employee->branchId === $branchId;
+        return $branchId === null || $employeeBranchId === $branchId;
     }
 }
