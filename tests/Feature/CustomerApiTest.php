@@ -133,6 +133,7 @@ test('a customer can create, list, track, favorite, and verify a shipment', func
         'recipient_phone' => '777123456',
         'pickup_branch' => 'فرع تعز - المدينة',
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_person' => 'أحمد علي',
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-10',
