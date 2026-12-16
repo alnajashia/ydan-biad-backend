@@ -37,6 +37,7 @@ use App\Features\Locations\Presentation\Http\Controllers\DistrictController;
 use App\Features\Locations\Presentation\Http\Controllers\HolidayController;
 use App\Features\Locations\Presentation\Http\Controllers\ShippingPriceController;
 use App\Features\Locations\Presentation\Http\Controllers\WorkingDayController;
+use App\Features\Permissions\Presentation\Http\Controllers\PermissionController;
 use App\Features\Reports\Presentation\Http\Controllers\AdminDashboardController;
 use App\Features\Reports\Presentation\Http\Controllers\AdminReportController;
 use App\Features\Trips\Presentation\Http\Controllers\DriverTripController;
@@ -78,64 +79,76 @@ Route::middleware('auth:sanctum')->group(function () {
             return new UserResource(UserMapper::toEntity($request->user()->load('customer')));
         });
         Route::get('/me', [AuthController::class, 'me']);
+        Route::get('/me/permissions', [PermissionController::class, 'mine']);
 
         // Admin user management
-        Route::middleware('role:admin')->group(function () {
-            Route::apiResource('users', UserController::class);
-            Route::patch('/users/{user}/activate', [UserController::class, 'activate']);
-            Route::patch('/users/{user}/suspend', [UserController::class, 'suspend']);
+        Route::group([], function () {
+            Route::apiResource('users', UserController::class)->only(['index', 'show'])->middleware('permission:users.view');
+            Route::apiResource('users', UserController::class)->only(['store'])->middleware('permission:users.create');
+            Route::apiResource('users', UserController::class)->only(['update'])->middleware('permission:users.edit');
+            Route::apiResource('users', UserController::class)->only(['destroy'])->middleware('permission:users.delete');
+            Route::patch('/users/{user}/activate', [UserController::class, 'activate'])->middleware('permission:users.edit');
+            Route::patch('/users/{user}/suspend', [UserController::class, 'suspend'])->middleware('permission:users.edit');
 
             // Admin job-title management (jobs table backing employee profiles)
-            Route::apiResource('jobs', JobController::class);
+            Route::apiResource('jobs', JobController::class)->middleware('permission:jobs.manage');
 
             // Admin parcel-type catalog + customer requests for new types
-            Route::get('/admin/parcel-types', [AdminParcelTypeController::class, 'index']);
-            Route::post('/admin/parcel-types', [AdminParcelTypeController::class, 'store']);
-            Route::put('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update']);
-            Route::patch('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update']);
-            Route::delete('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'destroy']);
-            Route::get('/admin/parcel-types/requests', [AdminParcelTypeRequestController::class, 'index']);
-            Route::post('/admin/parcel-types/requests/{request}/approve', [AdminParcelTypeRequestController::class, 'approve']);
-            Route::post('/admin/parcel-types/requests/{request}/reject', [AdminParcelTypeRequestController::class, 'reject']);
+            Route::get('/admin/parcel-types', [AdminParcelTypeController::class, 'index'])->middleware('permission:parcel_types.manage');
+            Route::post('/admin/parcel-types', [AdminParcelTypeController::class, 'store'])->middleware('permission:parcel_types.manage');
+            Route::put('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update'])->middleware('permission:parcel_types.manage');
+            Route::patch('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update'])->middleware('permission:parcel_types.manage');
+            Route::delete('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'destroy'])->middleware('permission:parcel_types.manage');
+            Route::get('/admin/parcel-types/requests', [AdminParcelTypeRequestController::class, 'index'])->middleware('permission:parcel_types.manage');
+            Route::post('/admin/parcel-types/requests/{request}/approve', [AdminParcelTypeRequestController::class, 'approve'])->middleware('permission:parcel_types.manage');
+            Route::post('/admin/parcel-types/requests/{request}/reject', [AdminParcelTypeRequestController::class, 'reject'])->middleware('permission:parcel_types.manage');
 
             // Admin locations & pricing management (branches, cities, districts, shipping prices)
-            Route::apiResource('branches', BranchController::class);
-            Route::apiResource('cities', CityController::class);
-            Route::apiResource('districts', DistrictController::class);
-            Route::apiResource('prices', ShippingPriceController::class);
+            Route::apiResource('branches', BranchController::class)->only(['index', 'show'])->middleware('permission:branches.view');
+            Route::apiResource('branches', BranchController::class)->only(['store', 'update', 'destroy'])->middleware('permission:branches.manage');
+            Route::apiResource('cities', CityController::class)->middleware('permission:locations.manage');
+            Route::apiResource('districts', DistrictController::class)->middleware('permission:locations.manage');
+            Route::apiResource('prices', ShippingPriceController::class)->middleware('permission:prices.manage');
 
             // Admin fleet management (vehicles + driver list)
-            Route::apiResource('vehicles', VehicleController::class);
-            Route::get('/admin/vehicle-types', [VehicleTypeController::class, 'index']);
-            Route::post('/admin/vehicle-types', [VehicleTypeController::class, 'store']);
-            Route::delete('/admin/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'destroy']);
-            Route::get('/drivers', [DriverController::class, 'index']);
+            Route::apiResource('vehicles', VehicleController::class)->middleware('permission:vehicles.manage');
+            Route::get('/admin/vehicle-types', [VehicleTypeController::class, 'index'])->middleware('permission:vehicle_types.manage');
+            Route::post('/admin/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:vehicle_types.manage');
+            Route::delete('/admin/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'destroy'])->middleware('permission:vehicle_types.manage');
+            Route::get('/drivers', [DriverController::class, 'index'])->middleware('permission:drivers.view');
 
             // Admin analytics (dashboard KPIs + reports)
-            Route::get('/admin/dashboard', AdminDashboardController::class);
-            Route::get('/admin/reports/branches', [AdminReportController::class, 'branches']);
-            Route::get('/admin/reports/shipments', [AdminReportController::class, 'shipments']);
-            Route::get('/admin/reports/revenue', [AdminReportController::class, 'revenue']);
+            Route::get('/admin/dashboard', AdminDashboardController::class)->middleware('permission:reports.view');
+            Route::get('/admin/reports/branches', [AdminReportController::class, 'branches'])->middleware('permission:reports.view');
+            Route::get('/admin/reports/shipments', [AdminReportController::class, 'shipments'])->middleware('permission:reports.view');
+            Route::get('/admin/reports/revenue', [AdminReportController::class, 'revenue'])->middleware('permission:reports.view');
 
             // Admin activity log: every operation in the system
-            Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+            Route::get('/admin/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity_logs.view');
+
+            // Granular permissions: catalog + per-employee overrides
+            Route::get('/admin/permissions', [PermissionController::class, 'index'])->middleware('permission:settings.manage');
+            Route::get('/admin/users/{user}/permissions', [PermissionController::class, 'showForUser'])->middleware('permission:settings.manage');
+            Route::put('/admin/users/{user}/permissions', [PermissionController::class, 'updateForUser'])->middleware('permission:settings.manage');
 
             // Admin shipment status actions (cancel / hold / resume)
-            Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel']);
-            Route::post('/admin/shipments/{shipment}/uncancel', [AdminShipmentController::class, 'uncancel']);
-            Route::post('/admin/shipments/{shipment}/hold', [AdminShipmentController::class, 'hold']);
-            Route::post('/admin/shipments/{shipment}/resume', [AdminShipmentController::class, 'resume']);
+            Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel'])->middleware('permission:shipments.cancel');
+            Route::post('/admin/shipments/{shipment}/uncancel', [AdminShipmentController::class, 'uncancel'])->middleware('permission:shipments.cancel');
+            Route::post('/admin/shipments/{shipment}/hold', [AdminShipmentController::class, 'hold'])->middleware('permission:shipments.hold');
+            Route::post('/admin/shipments/{shipment}/resume', [AdminShipmentController::class, 'resume'])->middleware('permission:shipments.hold');
         });
 
         // Employee management (profiles linked 1:1 to employee users):
         // admins manage any branch; branch managers manage the employees
         // of their own branch (list/show/create/update). Deletion stays
         // admin-only.
-        Route::middleware('role:admin,branch_manager')->group(function () {
-            Route::apiResource('employees', EmployeeController::class)->except(['destroy']);
+        Route::group([], function () {
+            Route::apiResource('employees', EmployeeController::class)->only(['index', 'show'])->middleware('permission:employees.view');
+            Route::apiResource('employees', EmployeeController::class)->only(['store'])->middleware('permission:employees.create');
+            Route::apiResource('employees', EmployeeController::class)->only(['update'])->middleware('permission:employees.edit');
         });
-        Route::middleware('role:admin')->group(function () {
-            Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy']);
+        Route::group([], function () {
+            Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->middleware('permission:employees.delete');
         });
 
         // Pickup-scheduling dates for a branch (holidays + closed days
@@ -144,10 +157,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Branch schedules (holidays + working days): admins manage any
         // branch, branch managers only their own branch
-        Route::middleware('role:admin,branch_manager')->group(function () {
-            Route::apiResource('holidays', HolidayController::class)->only(['index', 'store', 'destroy']);
-            Route::get('/working-days', [WorkingDayController::class, 'index']);
-            Route::post('/working-days', [WorkingDayController::class, 'store']);
+        Route::group([], function () {
+            Route::apiResource('holidays', HolidayController::class)->only(['index', 'store', 'destroy'])->middleware('permission:schedules.manage');
+            Route::get('/working-days', [WorkingDayController::class, 'index'])->middleware('permission:schedules.manage');
+            Route::post('/working-days', [WorkingDayController::class, 'store'])->middleware('permission:schedules.manage');
         });
 
         // Shared notifications (every authenticated active user — staff
@@ -159,86 +172,86 @@ Route::middleware('auth:sanctum')->group(function () {
         // Trips management (admin + branch employees + branch managers of
         // their own branch; fine-grained branch authorization lives in the
         // trip use cases)
-        Route::middleware('role:admin,employee,branch_manager')->group(function () {
-            Route::apiResource('trips', TripController::class);
-            Route::post('/trips/{trip}/shipments', [TripController::class, 'assignShipment']);
-            Route::delete('/trips/{trip}/shipments/{shipment}', [TripController::class, 'unassignShipment']);
+        Route::group([], function () {
+            Route::apiResource('trips', TripController::class)->middleware('permission:trips.manage');
+            Route::post('/trips/{trip}/shipments', [TripController::class, 'assignShipment'])->middleware('permission:trips.manage');
+            Route::delete('/trips/{trip}/shipments/{shipment}', [TripController::class, 'unassignShipment'])->middleware('permission:trips.manage');
         });
 
         // Trip lifecycle transitions (branch employees and branch managers,
         // the assigned driver, and — for cancellation — admins; enforced
         // per action in use cases)
-        Route::middleware('role:admin,employee,branch_manager,driver')->group(function () {
-            Route::post('/trips/{trip}/depart', [TripController::class, 'depart']);
-            Route::post('/trips/{trip}/cancel', [TripController::class, 'cancel']);
+        Route::group([], function () {
+            Route::post('/trips/{trip}/depart', [TripController::class, 'depart'])->middleware('permission:trips.transition');
+            Route::post('/trips/{trip}/cancel', [TripController::class, 'cancel'])->middleware('permission:trips.transition');
         });
 
         // Destination receipt: arrival IS the destination-branch receipt,
         // and the warehouse keeper of the destination branch is a receipt
         // party alongside the driver and the branch staff.
-        Route::middleware('role:admin,employee,branch_manager,driver,warehouse_keeper')->group(function () {
-            Route::post('/trips/{trip}/arrive', [TripController::class, 'arrive']);
+        Route::group([], function () {
+            Route::post('/trips/{trip}/arrive', [TripController::class, 'arrive'])->middleware('permission:trips.arrive');
         });
 
         // Source-branch handover to the driver: a branch employee or a
         // warehouse keeper of the source branch verifies the trip OTP.
-        Route::middleware('role:employee,warehouse_keeper')->group(function () {
-            Route::post('/trips/{trip}/verify-driver-handover', [TripController::class, 'verifyDriverHandover']);
+        Route::group([], function () {
+            Route::post('/trips/{trip}/verify-driver-handover', [TripController::class, 'verifyDriverHandover'])->middleware('permission:trips.handover');
         });
 
         // Driver self vehicle(s) + own trips
-        Route::middleware('role:driver')->group(function () {
-            Route::get('/driver/vehicle', [DriverVehicleController::class, 'show']);
-            Route::get('/driver/trips', [DriverTripController::class, 'index']);
-            Route::get('/driver/trips/{trip}', [DriverTripController::class, 'show']);
+        Route::group([], function () {
+            Route::get('/driver/vehicle', [DriverVehicleController::class, 'show'])->middleware('permission:driver.self');
+            Route::get('/driver/trips', [DriverTripController::class, 'index'])->middleware('permission:driver.self');
+            Route::get('/driver/trips/{trip}', [DriverTripController::class, 'show'])->middleware('permission:driver.self');
         });
 
         // Employee self profile + branch shipment operations (search,
         // detail, warehouse transfer, in-branch creation) — everything is
         // scoped to the employee's own branch inside the handlers
-        Route::middleware('role:employee')->group(function () {
-            Route::get('/employee/profile', [EmployeeProfileController::class, 'show']);
-            Route::get('/employee/shipments/search', [EmployeeShipmentController::class, 'search']);
-            Route::get('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'show']);
+        Route::group([], function () {
+            Route::get('/employee/profile', [EmployeeProfileController::class, 'show'])->middleware('permission:employee.self');
+            Route::get('/employee/shipments/search', [EmployeeShipmentController::class, 'search'])->middleware('permission:shipments.view');
+            Route::get('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'show'])->middleware('permission:shipments.view');
             // Bulk first: the single-transfer route would otherwise shadow
             // it (Laravel matches routes in registration order).
-            Route::post('/employee/shipments/transfer-to-warehouse', [EmployeeShipmentController::class, 'bulkTransferToWarehouse']);
-            Route::post('/employee/shipments/{shipment}/transfer-to-warehouse', [EmployeeShipmentController::class, 'transferToWarehouse']);
-            Route::post('/employee/shipments', [EmployeeShipmentController::class, 'store']);
+            Route::post('/employee/shipments/transfer-to-warehouse', [EmployeeShipmentController::class, 'bulkTransferToWarehouse'])->middleware('permission:warehouse.transfer');
+            Route::post('/employee/shipments/{shipment}/transfer-to-warehouse', [EmployeeShipmentController::class, 'transferToWarehouse'])->middleware('permission:warehouse.transfer');
+            Route::post('/employee/shipments', [EmployeeShipmentController::class, 'store'])->middleware('permission:shipments.create');
         });
 
         // Warehouse keeper: pending transfers at their own branch + confirm,
         // plus the trips touching their branch (source handover + receipt)
-        Route::middleware('role:warehouse_keeper')->group(function () {
-            Route::get('/warehouse/transfers', [WarehouseTransferController::class, 'index']);
-            Route::post('/warehouse/transfers/{transfer}/confirm', [WarehouseTransferController::class, 'confirm']);
-            Route::get('/warehouse/trips', [KeeperTripController::class, 'index']);
-            Route::get('/warehouse/trips/{trip}', [KeeperTripController::class, 'show']);
+        Route::group([], function () {
+            Route::get('/warehouse/transfers', [WarehouseTransferController::class, 'index'])->middleware('permission:warehouse.manage');
+            Route::post('/warehouse/transfers/{transfer}/confirm', [WarehouseTransferController::class, 'confirm'])->middleware('permission:warehouse.manage');
+            Route::get('/warehouse/trips', [KeeperTripController::class, 'index'])->middleware('permission:warehouse.manage');
+            Route::get('/warehouse/trips/{trip}', [KeeperTripController::class, 'show'])->middleware('permission:warehouse.manage');
         });
 
         // Shipment custody handovers (branch employee receives at branch / final delivery)
-        Route::middleware('role:employee')->group(function () {
-            Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover']);
+        Route::group([], function () {
+            Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover'])->middleware('permission:shipments.custody');
         });
-        Route::middleware('role:courier,employee')->group(function () {
-            Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery']);
+        Route::group([], function () {
+            Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery'])->middleware('permission:shipments.deliver');
         });
 
         // Courier assignment (admin, or an employee / branch manager of
         // the branch that organizes the pickup / the delivery)
-        Route::middleware('role:admin,employee,branch_manager')->group(function () {
-            Route::get('/branch/pickup-queue', [PickupQueueController::class, 'index']);
-            Route::get('/branch-manager/pickup-tracking', [BranchPickupTrackingController::class, 'index']);
-            Route::post('/shipments/{shipment}/assign-pickup-courier', [ShipmentCourierAssignmentController::class, 'assignPickupCourier']);
-            Route::post('/shipments/{shipment}/assign-delivery-courier', [ShipmentCourierAssignmentController::class, 'assignDeliveryCourier']);
+        Route::group([], function () {
+            Route::get('/branch/pickup-queue', [PickupQueueController::class, 'index'])->middleware('permission:shipments.assign_courier');
+            Route::get('/branch-manager/pickup-tracking', [BranchPickupTrackingController::class, 'index'])->middleware('permission:shipments.assign_courier');
+            Route::post('/shipments/{shipment}/assign-pickup-courier', [ShipmentCourierAssignmentController::class, 'assignPickupCourier'])->middleware('permission:shipments.assign_courier');
+            Route::post('/shipments/{shipment}/assign-delivery-courier', [ShipmentCourierAssignmentController::class, 'assignDeliveryCourier'])->middleware('permission:shipments.assign_courier');
         });
 
         // Courier self tasks (pickup from the sender, delivery to the recipient)
-        Route::middleware('role:courier')->group(function () {
-            Route::get('/courier/tasks', [CourierTaskController::class, 'index']);
-            Route::get('/courier/tasks/{shipment}', [CourierTaskController::class, 'show']);
-            Route::post('/courier/tasks/{shipment}/verify-pickup', [CourierTaskController::class, 'verifyPickup']);
-            Route::post('/courier/tasks/{shipment}/start-delivery', [CourierTaskController::class, 'startDelivery']);
+        Route::group([], function () {
+            Route::get('/courier/tasks', [CourierTaskController::class, 'index'])->middleware('permission:courier.self');
+            Route::get('/courier/tasks/{shipment}', [CourierTaskController::class, 'show'])->middleware('permission:courier.self');
+            Route::post('/courier/tasks/{shipment}/verify-pickup', [CourierTaskController::class, 'verifyPickup'])->middleware('permission:courier.self');
+            Route::post('/courier/tasks/{shipment}/start-delivery', [CourierTaskController::class, 'startDelivery'])->middleware('permission:courier.self');
         });
 
         // Customer resource CRUD (admin / owner-scoped)

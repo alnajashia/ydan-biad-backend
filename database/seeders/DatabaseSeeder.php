@@ -32,5 +32,6 @@ class DatabaseSeeder extends Seeder
         $this->call(ParcelTypesSeeder::class);
         $this->call(VehicleTypesSeeder::class);
         $this->call(BranchScheduleSeeder::class);
+        $this->call(PermissionsSeeder::class);
     }
 }
