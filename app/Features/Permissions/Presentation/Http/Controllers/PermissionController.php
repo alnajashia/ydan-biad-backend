@@ -2,6 +2,7 @@
 
 namespace App\Features\Permissions\Presentation\Http\Controllers;
 
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Permissions\Domain\PermissionCatalog;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -38,9 +39,51 @@ class PermissionController extends Controller
         return response()->json([
             'user_id' => $user->id,
             'role' => $user->role?->value,
+            'job_id' => $this->permissions->jobIdFor($user),
             'effective' => $this->permissions->effectiveFor($user),
             'overrides' => $this->permissions->overridesFor($user),
+            'job_overrides' => $this->permissions->jobOverridesFor($user),
         ]);
+    }
+
+    /**
+     * A job title's explicit permission overrides. Jobs are not tied to
+     * one role, so `effective` reports the job grant/deny per catalog
+     * code, or null where the job sets nothing and each employee's
+     * role default applies.
+     */
+    public function showForJob(Job $job): JsonResponse
+    {
+        $overrides = $this->permissions->overridesForJob($job);
+
+        $effective = [];
+        foreach (array_keys(PermissionCatalog::all()) as $code) {
+            $effective[$code] = $overrides[$code] ?? null;
+        }
+
+        return response()->json([
+            'job_id' => $job->id,
+            'job_name' => $job->name,
+            'permissions' => array_keys(PermissionCatalog::all()),
+            'effective' => $effective,
+            'overrides' => $overrides,
+        ]);
+    }
+
+    /**
+     * Body: {overrides: {code: true|false|null}} — null clears the
+     * job override back to each employee's role default.
+     */
+    public function updateForJob(Request $request, Job $job): JsonResponse
+    {
+        $validated = $request->validate([
+            'overrides' => ['required', 'array'],
+            'overrides.*' => ['nullable', 'boolean'],
+        ]);
+
+        $this->permissions->setJobOverrides($job, $validated['overrides']);
+
+        return $this->showForJob($job);
     }
 
     /**

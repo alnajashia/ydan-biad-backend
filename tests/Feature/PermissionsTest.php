@@ -114,3 +114,103 @@ test('permission service resolves override over role default', function () {
         ->and($service->has($manager, 'users.view'))->toBeFalse()
         ->and($service->has(null, 'employees.view'))->toBeFalse();
 });
+
+test('granting a permission to a job applies to its employees', function () {
+    $admin = User::factory()->admin()->create();
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/prices')->assertForbidden();
+
+    Sanctum::actingAs($admin);
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['prices.manage' => true],
+    ])->assertOk()
+        ->assertJsonPath('job_id', $profile->job_id)
+        ->assertJsonPath('overrides', ['prices.manage' => true]);
+    $state = $this->getJson("/api/admin/users/{$employee->id}/permissions")->json();
+    expect($state['job_id'])->toBe($profile->job_id)
+        ->and($state['job_overrides'])->toBe(['prices.manage' => true])
+        ->and($state['effective']['prices.manage'])->toBeTrue();
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/prices')->assertOk();
+});
+
+test('revoking a permission from a job is enforced for its employees', function () {
+    $admin = User::factory()->admin()->create();
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/employee/profile')->assertOk();
+
+    Sanctum::actingAs($admin);
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['employee.self' => false],
+    ])->assertOk();
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/employee/profile')->assertForbidden();
+});
+
+test('per-user override beats the job override', function () {
+    $admin = User::factory()->admin()->create();
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+
+    Sanctum::actingAs($admin);
+    // Job denies, user grants: the user wins.
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['employee.self' => false, 'prices.manage' => true],
+    ])->assertOk();
+    $this->putJson("/api/admin/users/{$employee->id}/permissions", [
+        'overrides' => ['employee.self' => true, 'prices.manage' => false],
+    ])->assertOk();
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/employee/profile')->assertOk();
+    $this->getJson('/api/prices')->assertForbidden();
+});
+
+test('clearing a job override restores role defaults and defaults are unchanged without job rows', function () {
+    $admin = User::factory()->admin()->create();
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+
+    // No job rows yet: exactly the role defaults.
+    $service = app(PermissionService::class);
+    expect($service->has($employee, 'employee.self'))->toBeTrue()
+        ->and($service->has($employee, 'prices.manage'))->toBeFalse();
+
+    Sanctum::actingAs($admin);
+    $jobState = $this->getJson("/api/admin/jobs/{$profile->job_id}/permissions")
+        ->assertOk()
+        ->assertJsonStructure(['job_id', 'job_name', 'permissions', 'effective', 'overrides'])
+        ->json();
+    expect($jobState['overrides'])->toBe([])
+        ->and($jobState['effective']['prices.manage'])->toBeNull();
+
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['employee.self' => false],
+    ])->assertOk();
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['employee.self' => null],
+    ])->assertOk()
+        ->assertJsonPath('overrides', []);
+
+    Sanctum::actingAs($employee);
+    $this->getJson('/api/employee/profile')->assertOk();
+});
+
+test('only admins manage job permissions', function () {
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+    Sanctum::actingAs($employee);
+
+    $this->getJson("/api/admin/jobs/{$profile->job_id}/permissions")->assertForbidden();
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
+        'overrides' => ['prices.manage' => true],
+    ])->assertForbidden();
+});

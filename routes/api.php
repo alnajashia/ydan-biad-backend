@@ -126,10 +126,12 @@ Route::middleware('auth:sanctum')->group(function () {
             // Admin activity log: every operation in the system
             Route::get('/admin/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity_logs.view');
 
-            // Granular permissions: catalog + per-employee overrides
+            // Granular permissions: catalog + per-employee and per-job overrides
             Route::get('/admin/permissions', [PermissionController::class, 'index'])->middleware('permission:settings.manage');
             Route::get('/admin/users/{user}/permissions', [PermissionController::class, 'showForUser'])->middleware('permission:settings.manage');
             Route::put('/admin/users/{user}/permissions', [PermissionController::class, 'updateForUser'])->middleware('permission:settings.manage');
+            Route::get('/admin/jobs/{job}/permissions', [PermissionController::class, 'showForJob'])->middleware('permission:settings.manage');
+            Route::put('/admin/jobs/{job}/permissions', [PermissionController::class, 'updateForJob'])->middleware('permission:settings.manage');
 
             // Admin shipment status actions (cancel / hold / resume)
             Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel'])->middleware('permission:shipments.cancel');
