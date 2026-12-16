@@ -112,15 +112,38 @@ test('activating a suspended account stores an sms and an in-app notification', 
         'status' => 'queued',
     ]);
     expect(SmsMessage::query()->where('purpose', 'account_activated')->value('body'))
-        ->toContain('تم تأكيد حسابك');
+        ->toContain('تم تفعيل حسابك بنجاح')
+        ->toContain('شكراً لتسجيلك');
 
     $this->assertDatabaseHas('customer_notifications', [
         'user_id' => $user->id,
-        'title' => 'تم تأكيد حسابك',
+        'title' => 'تم تفعيل حسابك بنجاح',
     ]);
 
     // Re-activating an already active account notifies nobody again.
     $this->patchJson("/api/users/{$user->id}/activate")->assertOk();
     expect(SmsMessage::query()->where('purpose', 'account_activated')->count())->toBe(1)
         ->and(CustomerNotification::query()->where('user_id', $user->id)->count())->toBe(1);
+});
+
+test('activating through user edit also stores the activation sms', function () {
+    $user = User::factory()->suspended()->create(['phone' => '777654321']);
+
+    $this->putJson("/api/users/{$user->id}", ['status' => 'active'])
+        ->assertOk()
+        ->assertJsonPath('user.status', 'active');
+
+    $this->assertDatabaseHas('sms_messages', [
+        'recipient_phone' => '777654321',
+        'purpose' => 'account_activated',
+        'user_id' => $user->id,
+        'status' => 'queued',
+    ]);
+    expect(SmsMessage::query()->where('purpose', 'account_activated')->value('body'))
+        ->toContain('تم تفعيل حسابك بنجاح')
+        ->toContain('شكراً لتسجيلك');
+
+    // Editing an already active account stores no second message.
+    $this->putJson("/api/users/{$user->id}", ['status' => 'active'])->assertOk();
+    expect(SmsMessage::query()->where('purpose', 'account_activated')->count())->toBe(1);
 });

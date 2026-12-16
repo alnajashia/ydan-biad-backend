@@ -45,7 +45,16 @@ class UserService
 
     public function update(int $userId, UpdateUserDTO $dto): UserEntity
     {
-        return $this->updateUser->execute($userId, $dto);
+        $before = $dto->status === UserStatus::Active ? $this->getUser->execute($userId) : null;
+        $updated = $this->updateUser->execute($userId, $dto);
+
+        // Activating through the edit form notifies exactly like the
+        // activate button: only on a real suspended→active change.
+        if ($before !== null && ! $before->isActive()) {
+            $this->notifyAccountActivated($updated);
+        }
+
+        return $updated;
     }
 
     public function delete(int $userId): bool
@@ -65,24 +74,7 @@ class UserService
         $activated = $this->updateUser->execute($userId, new UpdateUserDTO(status: UserStatus::Active));
 
         if ($before !== null && ! $before->isActive()) {
-            $body = 'تم تأكيد حسابك في «يد بيد». يمكنك الآن تسجيل الدخول واستخدام التطبيق.';
-
-            CustomerNotification::create([
-                'user_id' => $activated->id,
-                'shipment_id' => null,
-                'title' => 'تم تأكيد حسابك',
-                'body' => $body,
-                'recipient_phone' => $activated->phone->value,
-            ]);
-
-            SmsMessage::create([
-                'recipient_phone' => $activated->phone->value,
-                'body' => $body,
-                'purpose' => 'account_activated',
-                'shipment_id' => null,
-                'user_id' => $activated->id,
-                'status' => 'queued',
-            ]);
+            $this->notifyAccountActivated($activated);
         }
 
         return $activated;
@@ -94,5 +86,32 @@ class UserService
     public function suspend(int $userId): UserEntity
     {
         return $this->updateUser->execute($userId, new UpdateUserDTO(status: UserStatus::Suspended));
+    }
+
+    /**
+     * Tell the user his account was activated: an in-app
+     * notification plus an SMS row in sms_messages addressed to his
+     * phone (stored queued only — sending is a later step).
+     */
+    private function notifyAccountActivated(UserEntity $user): void
+    {
+        $body = 'تم تفعيل حسابك بنجاح في خدمة «يد بيد». شكراً لتسجيلك معنا، يمكنك الآن تسجيل الدخول واستخدام التطبيق.';
+
+        CustomerNotification::create([
+            'user_id' => $user->id,
+            'shipment_id' => null,
+            'title' => 'تم تفعيل حسابك بنجاح',
+            'body' => $body,
+            'recipient_phone' => $user->phone->value,
+        ]);
+
+        SmsMessage::create([
+            'recipient_phone' => $user->phone->value,
+            'body' => $body,
+            'purpose' => 'account_activated',
+            'shipment_id' => null,
+            'user_id' => $user->id,
+            'status' => 'queued',
+        ]);
     }
 }
