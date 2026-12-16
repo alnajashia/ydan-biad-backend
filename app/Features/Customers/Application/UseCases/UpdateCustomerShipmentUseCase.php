@@ -4,6 +4,7 @@ namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\Services\PickupLocationService;
 use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
@@ -28,6 +29,7 @@ class UpdateCustomerShipmentUseCase
 {
     public function __construct(
         private readonly ShipmentPricingService $pricing,
+        private readonly PickupLocationService $pickupLocation,
         private readonly ActivityLogger $activity,
     ) {}
 
@@ -40,18 +42,19 @@ class UpdateCustomerShipmentUseCase
         }
 
         return DB::transaction(function () use ($actor, $shipment, $dto): Shipment {
-            $senderBranch = $dto->senderBranchId !== null
-                ? Branch::query()->find($dto->senderBranchId)
-                : null;
+            // Sender branch stays unassigned until branch receipt,
+            // exactly as at creation (2026-12-16 redesign).
             $receiverBranch = $dto->receiverBranchId !== null
                 ? Branch::query()->find($dto->receiverBranchId)
                 : ($dto->pickupBranchName !== null
                     ? Branch::query()->where('name', $dto->pickupBranchName)->first()
                     : null);
 
-            $shippingPrice = ($senderBranch && $receiverBranch)
+            $pickup = $this->pickupLocation->resolve($dto, $shipment->customer);
+
+            $shippingPrice = ($pickup['source_city_id'] !== null && $receiverBranch)
                 ? ShippingPrice::query()
-                    ->where('source_city_id', $senderBranch->city_id)
+                    ->where('source_city_id', $pickup['source_city_id'])
                     ->where('destination_city_id', $receiverBranch->city_id)
                     ->first()
                 : null;
@@ -62,13 +65,14 @@ class UpdateCustomerShipmentUseCase
             }
 
             $homePickup = $dto->pickupMethod !== PickupMethod::BranchDropoff;
-            $totalPrice = $this->pricing->calculate($shippingPrice, $senderBranch, $totalWeight, $homePickup)->total;
+            $totalPrice = $this->pricing->calculate($shippingPrice, $pickup['pickup_fee'], $totalWeight, $homePickup)->total;
 
             $shipment->update([
                 'recipient_name' => $dto->recipientName,
                 'recipient_phone' => $dto->recipientPhone,
                 'recipient_alt_phone' => $dto->recipientAltPhone,
-                'sender_branch_id' => $senderBranch?->id,
+                'pickup_city_id' => $pickup['pickup_city_id'],
+                'pickup_district_id' => $pickup['pickup_district_id'],
                 'receiver_branch_id' => $receiverBranch?->id,
                 'pickup_branch_name' => $dto->pickupBranchName ?? $receiverBranch?->name,
                 'pickup_method' => $dto->pickupMethod,
@@ -99,21 +103,25 @@ class UpdateCustomerShipmentUseCase
                 ]);
             }
 
-            $shipment->schedule()->updateOrCreate(
-                ['schedule_type' => 'pickup'],
-                [
-                    'scheduled_date' => $dto->pickupDate,
-                    'time_slot' => $dto->pickupSlot,
-                    'notes' => $dto->notes,
-                ],
-            );
+            if ($dto->pickupDate !== null) {
+                $shipment->schedule()->updateOrCreate(
+                    ['schedule_type' => 'pickup'],
+                    [
+                        'scheduled_date' => $dto->pickupDate,
+                        'time_slot' => $dto->pickupSlot?->value ?? 'afternoon',
+                        'notes' => $dto->notes,
+                    ],
+                );
+            } else {
+                $shipment->schedule()->delete();
+            }
 
             $this->activity->log($actor, 'shipment.updated', $shipment, [], [
                 'total_weight' => $shipment->total_weight,
                 'total_price' => $shipment->total_price,
             ]);
 
-            return $shipment->fresh(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch']);
+            return $shipment->fresh(['parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch', 'pickupCity', 'pickupDistrict']);
         });
     }
 }
