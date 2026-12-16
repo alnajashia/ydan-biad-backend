@@ -3,6 +3,7 @@
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
@@ -69,7 +70,7 @@ function tripsMakeBranch(string $cityAr, string $cityEn, string $name): Branch
 
     return Branch::query()->firstOrCreate(
         ['name' => $name],
-        ['status' => 'active', 'delivery_price' => 0, 'city_id' => $city->id],
+        ['status' => 'active', 'city_id' => $city->id],
     );
 }
 
@@ -138,4 +139,21 @@ function verifiedPhoneToken(string $phone = '777123456'): string
         'phone' => $phone,
         'code' => '123456',
     ])->assertOk()->json('verification_token');
+}
+
+/**
+ * Pickup city/district ids for shipment payloads (required for
+ * another_address since the 2026-12-16 pickup-assignment redesign).
+ *
+ * @return array{pickup_city_id: int, pickup_district_id: int}
+ */
+function pickupLocationPayload(string $cityAr = 'صنعاء', string $cityEn = 'Sanaa'): array
+{
+    $city = City::query()->firstOrCreate(['name_ar' => $cityAr], ['name_en' => $cityEn]);
+    $district = District::query()->firstOrCreate(
+        ['city_id' => $city->id, 'name_ar' => 'مديرية الاستلام'],
+        ['name_en' => 'Pickup District'],
+    );
+
+    return ['pickup_city_id' => $city->id, 'pickup_district_id' => $district->id];
 }
