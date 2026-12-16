@@ -18,6 +18,7 @@ function statusActionsPayload(array $overrides = []): array
         'recipient_phone' => '777123456',
         'pickup_branch' => 'فرع تعز - المدينة',
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_person' => 'أحمد علي',
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-20',

@@ -30,6 +30,7 @@ function shipmentAwaitingBranchHandover(): array
         'recipient_phone' => '777123456',
         'pickup_branch' => 'فرع تعز - المدينة',
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_person' => 'أحمد علي',
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-10',
@@ -47,6 +48,16 @@ function shipmentAwaitingBranchHandover(): array
     ])->assertCreated()->json('shipment');
 
     $shipment = Shipment::query()->findOrFail($created['id']);
+
+    // The Sanaa branch claims the pickup by assigning its courier;
+    // that branch is where the courier hands the shipment over.
+    $courier = User::factory()->courier()->create();
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
+    test()->postJson("/api/shipments/{$created['id']}/assign-pickup-courier", [
+        'user_id' => $courier->id,
+    ])->assertOk();
+
+    Sanctum::actingAs($customerUser);
     $pickupCode = $shipment->verifications()
         ->where('verification_type', VerificationType::PickupFromCustomer)
         ->value('code');
@@ -79,7 +90,7 @@ function sanaaBranch(): Branch
 test('a branch employee can verify the branch handover code and receives the delivery code', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
 
     $response = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
@@ -106,7 +117,7 @@ test('a branch employee can verify the branch handover code and receives the del
 test('a branch employee cannot verify a handover with a wrong code', function () {
     ['shipment_id' => $shipmentId] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
 
     $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => 'BR-000000',
@@ -116,7 +127,7 @@ test('a branch employee cannot verify a handover with a wrong code', function ()
 test('an employee of another branch cannot verify the branch handover', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
+    Sanctum::actingAs(branchEmployee(taizBranch()->id));
 
     $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
@@ -154,7 +165,7 @@ test('an expired pickup code is rejected at the branch handover', function () {
         ->where('verification_type', VerificationType::PickupFromCustomer)
         ->value('code');
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
 
     $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
@@ -173,7 +184,7 @@ test('verifying a handover for a missing shipment returns 404', function () {
 test('a courier can verify the delivery code and the shipment becomes delivered', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $deliveryCode = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()->json('delivery_confirmation_code');
@@ -192,12 +203,12 @@ test('a courier can verify the delivery code and the shipment becomes delivered'
 test('a destination branch employee can verify the delivery code', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    $employee = branchEmployee(taizBranch()->id);
-    Sanctum::actingAs($employee);
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $deliveryCode = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()->json('delivery_confirmation_code');
 
+    Sanctum::actingAs(branchEmployee(taizBranch()->id));
     $this->postJson("/api/shipments/{$shipmentId}/verify-delivery", [
         'code' => $deliveryCode,
     ])->assertOk()
@@ -207,7 +218,7 @@ test('a destination branch employee can verify the delivery code', function () {
 test('an employee of another branch cannot verify the delivery code', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $deliveryCode = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()->json('delivery_confirmation_code');
@@ -222,7 +233,7 @@ test('an employee of another branch cannot verify the delivery code', function (
 test('a customer cannot verify the delivery code', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $deliveryCode = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()->json('delivery_confirmation_code');
@@ -237,7 +248,7 @@ test('a customer cannot verify the delivery code', function () {
 test('a courier cannot verify delivery with a wrong code', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk();
@@ -252,7 +263,7 @@ test('a courier cannot verify delivery with a wrong code', function () {
 test('a delivery code cannot be reused after successful verification', function () {
     ['shipment_id' => $shipmentId, 'branch_code' => $branchCode] = shipmentAwaitingBranchHandover();
 
-    Sanctum::actingAs(branchEmployee(taizBranch()->id));
+    Sanctum::actingAs(branchEmployee(sanaaBranch()->id));
     $deliveryCode = $this->postJson("/api/shipments/{$shipmentId}/verify-branch-handover", [
         'code' => $branchCode,
     ])->assertOk()->json('delivery_confirmation_code');

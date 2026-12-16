@@ -74,7 +74,7 @@ function homeDeliveryAddress(Customer $customer): CustomerAddress
 test('a customer requests home delivery with a saved address', function () {
     [$user, $customer] = homeDeliveryCustomer();
     $destination = tripsDestinationBranch();
-    $destination->update(['delivery_price' => 500]);
+    City::query()->where('name_ar', 'عدن')->update(['delivery_price' => 500]);
     $shipment = homeDeliveryShipment($customer, tripsSourceBranch(), $destination);
     $address = homeDeliveryAddress($customer);
 
@@ -90,8 +90,7 @@ test('a customer requests home delivery with a saved address', function () {
         ->assertJsonPath('shipment.delivery_address.address_id', $address->id)
         ->assertJsonPath('shipment.delivery_address.city', 'عدن')
         ->assertJsonPath('shipment.delivery_address.address_details', 'شارع الملكة أروى، عمارة النور، شقة 4')
-        // The priced total never changes: the branch delivery fee was
-        // already part of it from creation.
+        // The priced total never changes when home delivery is requested.
         ->assertJsonPath('shipment.total_price', 2000);
 
     $shipment->refresh();
@@ -222,7 +221,7 @@ test('another customer cannot request or cancel home delivery on my shipment', f
 test('a customer cancels a home delivery request and the shipment waits at the branch again', function () {
     [$user, $customer] = homeDeliveryCustomer();
     $destination = tripsDestinationBranch();
-    $destination->update(['delivery_price' => 500]);
+    City::query()->where('name_ar', 'عدن')->update(['delivery_price' => 500]);
     $shipment = homeDeliveryShipment($customer, tripsSourceBranch(), $destination);
     $address = homeDeliveryAddress($customer);
     $courier = User::factory()->courier()->create();
@@ -301,7 +300,7 @@ test('cancelling without an active request is rejected', function () {
 test('the full flow: trip arrival, home delivery request, courier delivery', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
-    $destination->update(['delivery_price' => 500]);
+    City::query()->where('name_ar', 'عدن')->update(['delivery_price' => 500]);
     $pickupCourier = User::factory()->courier()->create();
     $deliveryCourier = User::factory()->courier()->create();
     $driver = User::factory()->driver()->create();
@@ -316,6 +315,7 @@ test('the full flow: trip arrival, home delivery request, courier delivery', fun
         'sender_branch_id' => $source->id,
         'receiver_branch_id' => $destination->id,
         'pickup_method' => 'another_address',
+        ...pickupLocationPayload(),
         'pickup_person' => 'أحمد علي',
         'pickup_address' => 'صنعاء - شارع الزبيري',
         'pickup_date' => '2026-12-10',
