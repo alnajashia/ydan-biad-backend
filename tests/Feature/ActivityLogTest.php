@@ -273,7 +273,6 @@ test('the observer logs generic creates and deletes as a safety net', function (
     $branch = Branch::query()->create([
         'name' => 'فرع السجل',
         'status' => 'active',
-        'delivery_price' => 0,
         'city_id' => $city->id,
     ]);
 

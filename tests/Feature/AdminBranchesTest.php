@@ -25,7 +25,6 @@ test('an admin can create, list, show, update, and delete a branch', function ()
     $created = $this->postJson('/api/branches', [
         'name' => 'فرع صنعاء - حدة',
         'status' => 'active',
-        'delivery_price' => 1000,
         'address_details' => 'شارع حدة',
         'latitude' => 15.3694,
         'longitude' => 44.1910,
@@ -38,7 +37,7 @@ test('an admin can create, list, show, update, and delete a branch', function ()
         ->assertJsonPath('branch.district_id', $this->district->id)
         ->json('branch');
 
-    expect((float) $created['delivery_price'])->toBe(1000.0);
+    expect($created)->not->toHaveKey('delivery_price');
 
     $this->getJson('/api/branches')->assertOk()->assertJsonCount(1, 'data');
     $this->getJson("/api/branches?city_id={$this->otherCity->id}")->assertOk()->assertJsonCount(0, 'data');
@@ -50,7 +49,6 @@ test('an admin can create, list, show, update, and delete a branch', function ()
 
     $this->patchJson("/api/branches/{$created['id']}", [
         'status' => 'inactive',
-        'delivery_price' => 1500,
     ])->assertOk()
         ->assertJsonPath('branch.status', 'inactive');
 
@@ -58,7 +56,7 @@ test('an admin can create, list, show, update, and delete a branch', function ()
     $this->getJson("/api/branches/{$created['id']}")->assertNotFound();
 });
 
-test('branch creation defaults to active status and zero delivery price', function () {
+test('branch creation defaults to active status and warns when no delivery price is set', function () {
     Sanctum::actingAs($this->admin);
 
     $this->postJson('/api/branches', [
@@ -66,7 +64,7 @@ test('branch creation defaults to active status and zero delivery price', functi
         'city_id' => $this->city->id,
     ])->assertCreated()
         ->assertJsonPath('branch.status', 'active')
-        ->assertJsonPath('branch.delivery_price', 0);
+        ->assertJsonPath('warning', 'لا يوجد سعر توصيل داخل المدينة لهذه المديرية أو المدينة، وسيُعتمد سعر التوصيل صفراً حتى يتم إدخاله.');
 });
 
 test('branch validation rejects duplicates, bad references, and foreign districts', function () {
