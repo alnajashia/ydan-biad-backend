@@ -9,6 +9,7 @@ use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Locations\Domain\Entities\BranchEntity;
 use App\Features\Locations\Domain\Repositories\BranchRepositoryInterface;
 use App\Features\Locations\Infrastructure\Persistence\Mappers\BranchMapper;
+use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class EloquentBranchRepository implements BranchRepositoryInterface
@@ -19,6 +20,11 @@ class EloquentBranchRepository implements BranchRepositoryInterface
     public function create(array $data): BranchEntity
     {
         $model = Branch::create($data);
+
+        if (array_key_exists('manager_employee_id', $data)) {
+            BranchManagerSynchronizer::syncFromBranch($model);
+            $model->refresh();
+        }
 
         return BranchMapper::toEntity($model);
     }
@@ -31,6 +37,11 @@ class EloquentBranchRepository implements BranchRepositoryInterface
         $model = Branch::query()->findOrFail($branchId);
         $model->update($data);
         $model->refresh();
+
+        if (array_key_exists('manager_employee_id', $data)) {
+            BranchManagerSynchronizer::syncFromBranch($model);
+            $model->refresh();
+        }
 
         return BranchMapper::toEntity($model);
     }
