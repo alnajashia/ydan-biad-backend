@@ -143,7 +143,9 @@ class EloquentTripRepository implements TripRepositoryInterface
 
     /**
      * Attach the computed aggregates (shipments count + total weight) that
-     * TripEntity exposes; they are never stored on the trips table.
+     * TripEntity exposes; they are never stored on the trips table. The
+     * driver relation is eager-loaded here too, so every trip payload
+     * carries the driver's name/phone without N+1 queries.
      */
     private function withAggregates(Trip|Builder $query): Builder
     {
@@ -151,7 +153,7 @@ class EloquentTripRepository implements TripRepositoryInterface
             $query = $query->newQuery()->whereKey($query->getKey());
         }
 
-        return $query->withCount('shipments')->withSum('shipments', 'total_weight');
+        return $query->with('driver:id,full_name,phone')->withCount('shipments')->withSum('shipments', 'total_weight');
     }
 
     /**

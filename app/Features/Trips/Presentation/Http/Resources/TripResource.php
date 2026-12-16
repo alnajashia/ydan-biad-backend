@@ -18,6 +18,13 @@ class TripResource extends JsonResource
             'source_branch_id' => $this->sourceBranchId,
             'destination_branch_id' => $this->destinationBranchId,
             'driver_user_id' => $this->driverUserId,
+            'driver' => [
+                'id' => $this->driverUserId,
+                'full_name' => $this->driverName,
+                'phone' => $this->driverPhone,
+            ],
+            'driver_name' => $this->driverName,
+            'driver_phone' => $this->driverPhone,
             'created_by_employee_id' => $this->createdByEmployeeId,
             'vehicle_id' => $this->vehicleId,
             'status' => $this->status->value,

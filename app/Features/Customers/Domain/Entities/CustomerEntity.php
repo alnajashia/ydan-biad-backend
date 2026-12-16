@@ -19,6 +19,10 @@ final readonly class CustomerEntity
         public ?float $longitude = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
+        // Human-readable identity from the linked user, so staff UIs
+        // never have to show a raw user_id. Null when not loaded.
+        public ?string $fullName = null,
+        public ?string $phone = null,
     ) {}
 
     public function isPhoneVerified(): bool

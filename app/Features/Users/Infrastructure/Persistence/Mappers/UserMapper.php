@@ -25,7 +25,7 @@ final class UserMapper
             accountVerifiedAt: $user->account_verified_at?->toDateTimeImmutable(),
             role: $user->role,
             customer: $user->relationLoaded('customer') && $user->customer !== null
-                ? CustomerMapper::toEntity($user->customer)
+                ? CustomerMapper::toEntity($user->customer->setRelation('user', $user))
                 : null,
             createdAt: $user->created_at?->toDateTimeImmutable(),
             updatedAt: $user->updated_at?->toDateTimeImmutable(),

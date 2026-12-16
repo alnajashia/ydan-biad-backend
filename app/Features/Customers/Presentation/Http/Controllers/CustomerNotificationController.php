@@ -16,6 +16,7 @@ class CustomerNotificationController extends Controller
         $search = $request->string('q')->trim()->toString();
 
         $query = CustomerNotification::query()
+            ->with('shipment:id,tracking_number')
             ->where('user_id', $request->user()->id)
             ->latest();
 
@@ -59,6 +60,7 @@ class CustomerNotificationController extends Controller
         }
 
         $model->update(['is_read' => true, 'read_at' => now()]);
+        $model->load('shipment:id,tracking_number');
 
         return response()->json([
             'notification' => new CustomerNotificationResource($model),

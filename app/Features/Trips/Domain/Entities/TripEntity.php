@@ -30,5 +30,9 @@ final readonly class TripEntity
         public ?array $shipments = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
+        // Human-readable driver identity from the linked user, so
+        // staff UIs never have to show a raw driver_user_id.
+        public ?string $driverName = null,
+        public ?string $driverPhone = null,
     ) {}
 }

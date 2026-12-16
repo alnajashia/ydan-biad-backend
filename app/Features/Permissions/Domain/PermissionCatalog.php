@@ -7,8 +7,10 @@ namespace App\Features\Permissions\Domain;
  * Arabic label and a UI group, plus the default grant per role.
  *
  * Defaults replicate the role-middleware access that existed before
- * granular permissions, so enabling this system changes nothing until
- * an admin sets a per-employee override. Admins bypass all checks.
+ * granular permissions (plus branch managers viewing their own
+ * branch's shipments, which their pages need), so enabling this
+ * system changes nothing else until an admin sets a per-employee
+ * override. Admins bypass all checks.
  */
 final class PermissionCatalog
 {
@@ -67,8 +69,10 @@ final class PermissionCatalog
     }
 
     /**
-     * Default grants per role — exactly the access the old role
-     * middleware gave each role. Admin is not listed: admins bypass.
+     * Default grants per role — the access the old role middleware
+     * gave each role, plus shipments.view for branch managers (own
+     * branch only, enforced by the shipment handlers). Admin is not
+     * listed: admins bypass.
      *
      * @return array<string, list<string>>
      */
@@ -79,7 +83,10 @@ final class PermissionCatalog
                 'employees.view', 'employees.create', 'employees.edit',
                 'schedules.manage',
                 'trips.manage', 'trips.transition', 'trips.arrive',
-                'shipments.assign_courier',
+                // Own-branch shipment lists (branch shipments page,
+                // courier assignment, trip shipment assignment) —
+                // handlers scope visibility to the manager's branch.
+                'shipments.view', 'shipments.assign_courier',
             ],
             'employee' => [
                 'employee.self',
