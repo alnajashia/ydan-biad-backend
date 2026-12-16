@@ -6,6 +6,7 @@ use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Employees\Infrastructure\Persistence\Mappers\EmployeeMapper;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class EloquentEmployeeRepository implements EmployeeRepositoryInterface
@@ -16,6 +17,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     public function create(array $data): EmployeeEntity
     {
         $model = Employee::create($data);
+        BranchManagerSynchronizer::syncFromEmployee($model);
         $model->load('job');
 
         return EmployeeMapper::toEntity($model);
@@ -29,6 +31,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
         $model = Employee::query()->findOrFail($employeeId);
         $model->update($data);
         $model->refresh();
+        BranchManagerSynchronizer::syncFromEmployee($model);
         $model->load('job');
 
         return EmployeeMapper::toEntity($model);
@@ -42,7 +45,13 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
             return false;
         }
 
-        return (bool) $model->delete();
+        $deleted = (bool) $model->delete();
+
+        if ($deleted) {
+            BranchManagerSynchronizer::syncFromEmployeeDeleted($employeeId);
+        }
+
+        return $deleted;
     }
 
     public function findById(int $id): ?EmployeeEntity
