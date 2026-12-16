@@ -2,6 +2,7 @@
 
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'role' => EnsureRole::class,
+            'permission' => EnsurePermission::class,
             'account.active' => EnsureAccountActive::class,
         ]);
     })
