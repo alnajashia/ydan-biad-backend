@@ -77,7 +77,6 @@ class TripFactory extends Factory
             ['name' => $branchName],
             [
                 'status' => 'active',
-                'delivery_price' => 0,
                 'city_id' => $city->id,
             ],
         )->id;

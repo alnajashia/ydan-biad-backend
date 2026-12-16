@@ -4,6 +4,7 @@ use App\Features\Audit\Presentation\Http\Controllers\ActivityLogController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminParcelTypeRequestController;
 use App\Features\Customers\Presentation\Http\Controllers\AdminShipmentController;
+use App\Features\Customers\Presentation\Http\Controllers\BranchPickupTrackingController;
 use App\Features\Customers\Presentation\Http\Controllers\CourierTaskController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerAddressController;
 use App\Features\Customers\Presentation\Http\Controllers\CustomerController;
@@ -17,6 +18,7 @@ use App\Features\Customers\Presentation\Http\Controllers\CustomerReferenceContro
 use App\Features\Customers\Presentation\Http\Controllers\CustomerShipmentController;
 use App\Features\Customers\Presentation\Http\Controllers\EmployeeShipmentController;
 use App\Features\Customers\Presentation\Http\Controllers\NotificationController;
+use App\Features\Customers\Presentation\Http\Controllers\PickupQueueController;
 use App\Features\Customers\Presentation\Http\Controllers\RecipientController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCourierAssignmentController;
 use App\Features\Customers\Presentation\Http\Controllers\ShipmentCustodyController;
@@ -225,6 +227,8 @@ Route::middleware('auth:sanctum')->group(function () {
         // Courier assignment (admin, or an employee / branch manager of
         // the branch that organizes the pickup / the delivery)
         Route::middleware('role:admin,employee,branch_manager')->group(function () {
+            Route::get('/branch/pickup-queue', [PickupQueueController::class, 'index']);
+            Route::get('/branch-manager/pickup-tracking', [BranchPickupTrackingController::class, 'index']);
             Route::post('/shipments/{shipment}/assign-pickup-courier', [ShipmentCourierAssignmentController::class, 'assignPickupCourier']);
             Route::post('/shipments/{shipment}/assign-delivery-courier', [ShipmentCourierAssignmentController::class, 'assignDeliveryCourier']);
         });

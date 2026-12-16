@@ -27,6 +27,9 @@ class CustomerReferenceSeeder extends Seeder
                 ['name_ar' => $nameAr],
                 ['name_en' => $info['en']],
             );
+            if ($city->delivery_price === null) {
+                $city->update(['delivery_price' => 1000]);
+            }
             $cityModels[$nameAr] = $city;
 
             $firstDistrict = null;
@@ -42,7 +45,6 @@ class CustomerReferenceSeeder extends Seeder
                 ['name' => $info['branch']],
                 [
                     'status' => 'active',
-                    'delivery_price' => 1000,
                     'address_details' => $info['branch'],
                     'latitude' => $info['lat'],
                     'longitude' => $info['lng'],

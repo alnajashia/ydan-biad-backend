@@ -42,6 +42,7 @@ class UpdateDistrictRequest extends FormRequest
                     ->where('city_id', $cityId)
                     ->ignore($districtId),
             ],
+            'delivery_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ];
     }
 }

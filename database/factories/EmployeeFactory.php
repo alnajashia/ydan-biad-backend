@@ -40,7 +40,6 @@ class EmployeeFactory extends Factory
                     ['name' => 'فرع صنعاء الرئيسي'],
                     [
                         'status' => 'active',
-                        'delivery_price' => 0,
                         'city_id' => $city->id,
                     ],
                 )->id;
