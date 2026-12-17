@@ -28,7 +28,7 @@ class WarehouseTransferController extends Controller
         $keeper = $this->employees->findByUserId($request->user()->id);
 
         $query = WarehouseTransfer::query()
-            ->with(['shipment', 'initiatedBy'])
+            ->with(['shipment', 'initiatedBy.user', 'confirmedBy.user'])
             ->where('status', WarehouseTransferStatus::Pending)
             ->latest();
 

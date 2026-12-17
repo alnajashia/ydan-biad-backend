@@ -98,6 +98,6 @@ class ConfirmWarehouseTransferUseCase
             ]);
         });
 
-        return $transfer->fresh(['shipment', 'initiatedBy', 'confirmedBy']);
+        return $transfer->fresh(['shipment', 'initiatedBy.user', 'confirmedBy.user']);
     }
 }

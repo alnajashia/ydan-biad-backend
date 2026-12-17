@@ -34,5 +34,13 @@ final readonly class TripEntity
         // staff UIs never have to show a raw driver_user_id.
         public ?string $driverName = null,
         public ?string $driverPhone = null,
+        // Human-readable route/vehicle display fields (null when the
+        // relation was not loaded), same no-raw-ids purpose as above.
+        public ?string $sourceBranchName = null,
+        public ?string $destinationBranchName = null,
+        public ?string $vehiclePlate = null,
+        public ?string $vehicleModel = null,
+        public ?string $vehicleType = null,
+        public ?string $vehicleTypeName = null,
     ) {}
 }
