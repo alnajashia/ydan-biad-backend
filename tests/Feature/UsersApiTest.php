@@ -101,7 +101,7 @@ test('login fails for a suspended account', function () {
         'phone' => '777123456',
         'password' => 'password',
     ])->assertUnprocessable()->assertJsonValidationErrors('phone')
-        ->assertJsonPath('errors.phone.0', 'حسابك بانتظار تأكيد مدير النظام. سنعلمك برسالة عند تأكيده، ثم يمكنك تسجيل الدخول.');
+        ->assertJsonPath('errors.phone.0', 'حسابك موقوف. تواصل مع الإدارة.');
 });
 
 test('users endpoints require authentication', function () {

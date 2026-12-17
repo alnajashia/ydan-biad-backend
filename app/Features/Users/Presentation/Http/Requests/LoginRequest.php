@@ -29,4 +29,15 @@ class LoginRequest extends FormRequest
             'password' => ['required', 'string'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'phone.required' => __('auth.phone_required'),
+            'password.required' => __('auth.password_required'),
+        ];
+    }
 }
