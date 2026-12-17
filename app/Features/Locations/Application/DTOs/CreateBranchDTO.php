@@ -3,6 +3,7 @@
 namespace App\Features\Locations\Application\DTOs;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 
 final readonly class CreateBranchDTO
 {
@@ -15,6 +16,7 @@ final readonly class CreateBranchDTO
         public int $cityId,
         public ?int $districtId,
         public ?int $managerEmployeeId,
+        public ShipmentVisibility $shipmentVisibility = ShipmentVisibility::Own,
     ) {}
 
     /**
@@ -31,6 +33,7 @@ final readonly class CreateBranchDTO
             cityId: (int) $data['city_id'],
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             managerEmployeeId: isset($data['manager_employee_id']) ? (int) $data['manager_employee_id'] : null,
+            shipmentVisibility: isset($data['shipment_visibility']) ? ShipmentVisibility::from($data['shipment_visibility']) : ShipmentVisibility::Own,
         );
     }
 
@@ -48,6 +51,7 @@ final readonly class CreateBranchDTO
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
             'manager_employee_id' => $this->managerEmployeeId,
+            'shipment_visibility' => $this->shipmentVisibility->value,
         ], static fn (mixed $v): bool => $v !== null);
     }
 }

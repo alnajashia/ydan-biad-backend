@@ -3,6 +3,8 @@
 namespace App\Features\Locations\Presentation\Http\Controllers;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Locations\Application\DTOs\CreateBranchDTO;
@@ -15,6 +17,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rules\Enum;
 
 class BranchController extends Controller
 {
@@ -73,6 +76,30 @@ class BranchController extends Controller
         $updated = $this->branchService->update($branch, UpdateBranchDTO::toDto($request->validated()));
 
         return response()->json(['branch' => new BranchResource($updated)]);
+    }
+
+    /**
+     * PATCH /api/admin/branches/{id}/visibility — set how much of
+     * the shipment network this branch's staff may see
+     * (all / own / warehouse / district).
+     */
+    public function updateVisibility(Request $request, int $branch): JsonResponse
+    {
+        $validated = $request->validate([
+            'shipment_visibility' => ['required', new Enum(ShipmentVisibility::class)],
+        ]);
+
+        $model = Branch::query()->find($branch);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $model->update(['shipment_visibility' => $validated['shipment_visibility']]);
+
+        return response()->json([
+            'branch' => new BranchResource($this->branchService->find($branch)),
+        ]);
     }
 
     public function destroy(int $branch): JsonResponse
