@@ -39,7 +39,7 @@ class CreateBranchEmployeeUseCase
      * @param  array<string, mixed>  $data  validated StoreBranchEmployeeRequest data
      * @return array{employee: EmployeeEntity, user: UserEntity}
      */
-    public function execute(User $actor, array $data): array
+    public function execute(User $actor, array $data, bool $allowManagerJob = false): array
     {
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 
@@ -61,15 +61,17 @@ class CreateBranchEmployeeUseCase
             ? Job::query()->findOrFail((int) $data['job_id'])
             : Job::query()->where('name', $data['job_name'])->firstOrFail();
 
-        if ($job->name === BranchManagerSynchronizer::MANAGER_JOB_NAME) {
+        if (! $allowManagerJob && $job->name === BranchManagerSynchronizer::MANAGER_JOB_NAME) {
             throw ValidationException::withMessages([
                 'job_id' => 'لا يمكن لمدير الفرع إنشاء مدير فرع آخر؛ تعيين مديري الفروع من صلاحيات مدير النظام.',
             ]);
         }
 
-        $role = $job->name === self::WAREHOUSE_KEEPER_JOB_NAME
-            ? UserRole::WarehouseKeeper
-            : UserRole::Employee;
+        $role = match ($job->name) {
+            BranchManagerSynchronizer::MANAGER_JOB_NAME => UserRole::BranchManager,
+            self::WAREHOUSE_KEEPER_JOB_NAME => UserRole::WarehouseKeeper,
+            default => UserRole::Employee,
+        };
 
         return DB::transaction(function () use ($data, $branchId, $job, $role): array {
             $user = $this->createUser->execute(CreateUserDTO::toDto([

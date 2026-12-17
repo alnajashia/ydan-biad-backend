@@ -170,6 +170,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // type a courier, driver, or vehicle ID.
         Route::group([], function () {
             Route::post('/branch-manager/employees', [BranchManagerEmployeeController::class, 'store'])->middleware('permission:employees.create');
+            Route::get('/branch-manager/available-users', [BranchManagerEmployeeController::class, 'availableUsers'])->middleware('permission:employees.create');
+            Route::post('/branch-manager/employees/existing', [BranchManagerEmployeeController::class, 'storeExisting'])->middleware('permission:employees.create');
+            Route::post('/admin/employees/with-account', [EmployeeController::class, 'storeWithAccount'])->middleware('permission:employees.create');
             Route::get('/branch-manager/jobs', [BranchManagerEmployeeController::class, 'jobs'])->middleware('permission:employees.create');
             Route::get('/branch-manager/couriers', [BranchManagerRosterController::class, 'couriers'])->middleware('permission:shipments.assign_courier');
             Route::get('/branch-manager/drivers', [BranchManagerRosterController::class, 'drivers'])->middleware('permission:trips.manage');

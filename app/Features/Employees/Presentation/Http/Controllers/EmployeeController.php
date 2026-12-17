@@ -5,10 +5,14 @@ namespace App\Features\Employees\Presentation\Http\Controllers;
 use App\Features\Employees\Application\DTOs\CreateEmployeeDTO;
 use App\Features\Employees\Application\DTOs\UpdateEmployeeDTO;
 use App\Features\Employees\Application\Services\EmployeeService;
+use App\Features\Employees\Application\UseCases\CreateBranchEmployeeUseCase;
+use App\Features\Employees\Presentation\Http\Requests\StoreAdminEmployeeWithAccountRequest;
 use App\Features\Employees\Presentation\Http\Requests\StoreEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Requests\UpdateEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Resources\EmployeeResource;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
+use App\Features\Users\Presentation\Http\Resources\UserResource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +24,7 @@ class EmployeeController extends Controller
 
     public function __construct(
         private readonly EmployeeService $employeeService,
+        private readonly CreateBranchEmployeeUseCase $createWithAccount,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -35,6 +40,24 @@ class EmployeeController extends Controller
         $employee = $this->employeeService->create($request->user(), CreateEmployeeDTO::toDto($request->validated()));
 
         return response()->json(['employee' => new EmployeeResource($employee)], 201);
+    }
+
+    /**
+     * Admin one-step creation: new account data + employee profile in
+     * a single form (Ahmed, 2026-12-17), any branch and any job.
+     */
+    public function storeWithAccount(StoreAdminEmployeeWithAccountRequest $request): JsonResponse
+    {
+        if ($request->user()->role !== UserRole::Admin) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        $result = $this->createWithAccount->execute($request->user(), $request->validated(), allowManagerJob: true);
+
+        return response()->json([
+            'employee' => new EmployeeResource($result['employee']),
+            'user' => new UserResource($result['user']),
+        ], 201);
     }
 
     public function show(Request $request, int $employee): JsonResponse

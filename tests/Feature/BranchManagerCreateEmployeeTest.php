@@ -137,3 +137,54 @@ test('the branch manager job catalog excludes the branch manager job', function 
         ->and($names)->toContain('أمين مخزن')
         ->and($names)->not->toContain('مدير فرع');
 });
+
+test('a branch manager assigns an existing account as an employee of his own branch', function () {
+    $own = tripsSourceBranch();
+    $job = Job::query()->firstOrCreate(['name' => 'موظف استقبال']);
+    $existing = User::factory()->employee()->create();
+    Sanctum::actingAs(tripsManagerFor($own));
+
+    $this->getJson('/api/branch-manager/available-users')
+        ->assertOk()
+        ->assertJsonFragment(['id' => $existing->id]);
+
+    $this->postJson('/api/branch-manager/employees/existing', [
+        'user_id' => $existing->id,
+        'job_id' => $job->id,
+    ])->assertCreated()
+        ->assertJsonPath('employee.branch_id', $own->id)
+        ->assertJsonPath('employee.user_id', $existing->id);
+});
+
+test('a branch manager cannot assign an existing account as branch manager or assign a customer', function () {
+    $own = tripsSourceBranch();
+    $managerJob = Job::query()->firstOrCreate(['name' => 'مدير فرع']);
+    $job = Job::query()->firstOrCreate(['name' => 'موظف استقبال']);
+    $existing = User::factory()->employee()->create();
+    $customer = User::factory()->create(['role' => 'customer']);
+    Sanctum::actingAs(tripsManagerFor($own));
+
+    $this->postJson('/api/branch-manager/employees/existing', [
+        'user_id' => $existing->id,
+        'job_id' => $managerJob->id,
+    ])->assertUnprocessable()->assertJsonValidationErrors('job_id');
+
+    $this->postJson('/api/branch-manager/employees/existing', [
+        'user_id' => $customer->id,
+        'job_id' => $job->id,
+    ])->assertUnprocessable()->assertJsonValidationErrors('user_id');
+});
+
+test('the system admin creates an employee account and profile in one step, including a branch manager', function () {
+    Storage::fake('public');
+    $branch = tripsSourceBranch();
+    $managerJob = Job::query()->firstOrCreate(['name' => 'مدير فرع']);
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $this->post('/api/admin/employees/with-account', bmEmployeePayload([
+        'branch_id' => $branch->id,
+        'job_id' => $managerJob->id,
+    ]))->assertCreated()
+        ->assertJsonPath('employee.branch_id', $branch->id)
+        ->assertJsonPath('user.role', 'branch_manager');
+});
