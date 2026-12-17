@@ -112,6 +112,9 @@ Route::middleware('auth:sanctum')->group(function () {
             // Admin locations & pricing management (branches, cities, districts, shipping prices)
             Route::apiResource('branches', BranchController::class)->only(['index', 'show'])->middleware('permission:branches.view');
             Route::apiResource('branches', BranchController::class)->only(['store', 'update', 'destroy'])->middleware('permission:branches.manage');
+            // Per-branch shipment visibility for branch staff
+            // (all / own / warehouse / district; default own).
+            Route::patch('/admin/branches/{branch}/visibility', [BranchController::class, 'updateVisibility'])->middleware('permission:branches.manage');
             Route::apiResource('cities', CityController::class)->middleware('permission:locations.manage');
             Route::apiResource('districts', DistrictController::class)->middleware('permission:locations.manage');
             Route::apiResource('prices', ShippingPriceController::class)->middleware('permission:prices.manage');
