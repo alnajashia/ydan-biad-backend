@@ -3,6 +3,7 @@
 namespace App\Features\Locations\Domain\Entities;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use DateTimeImmutable;
 
 final readonly class BranchEntity
@@ -17,6 +18,7 @@ final readonly class BranchEntity
         public int $cityId,
         public ?int $districtId,
         public ?int $managerEmployeeId,
+        public ShipmentVisibility $shipmentVisibility = ShipmentVisibility::Own,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {}

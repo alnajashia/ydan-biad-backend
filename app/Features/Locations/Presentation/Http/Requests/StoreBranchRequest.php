@@ -3,6 +3,7 @@
 namespace App\Features\Locations\Presentation\Http\Requests;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -31,6 +32,7 @@ class StoreBranchRequest extends FormRequest
                 'integer',
                 Rule::exists('districts', 'id')->where('city_id', $this->input('city_id')),
             ],
+            'shipment_visibility' => ['nullable', new Enum(ShipmentVisibility::class)],
             'manager_employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')],
         ];
     }

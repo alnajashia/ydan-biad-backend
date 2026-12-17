@@ -3,6 +3,7 @@
 namespace App\Features\Locations\Application\DTOs;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 
 final readonly class UpdateBranchDTO
 {
@@ -16,6 +17,7 @@ final readonly class UpdateBranchDTO
         public ?int $districtId = null,
         public ?int $managerEmployeeId = null,
         public bool $managerEmployeeIdProvided = false,
+        public ?ShipmentVisibility $shipmentVisibility = null,
     ) {}
 
     /**
@@ -33,6 +35,7 @@ final readonly class UpdateBranchDTO
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             managerEmployeeId: isset($data['manager_employee_id']) ? (int) $data['manager_employee_id'] : null,
             managerEmployeeIdProvided: array_key_exists('manager_employee_id', $data),
+            shipmentVisibility: isset($data['shipment_visibility']) ? ShipmentVisibility::from($data['shipment_visibility']) : null,
         );
     }
 
@@ -49,6 +52,7 @@ final readonly class UpdateBranchDTO
             'longitude' => $this->longitude,
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
+            'shipment_visibility' => $this->shipmentVisibility?->value,
         ], static fn (mixed $v): bool => $v !== null);
 
         // Clearing the manager («بدون مدير») sends an explicit null,

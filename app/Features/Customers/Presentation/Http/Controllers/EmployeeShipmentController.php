@@ -6,6 +6,7 @@ use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\UseCases\BulkTransferShipmentsToWarehouseUseCase;
 use App\Features\Customers\Application\UseCases\CreateEmployeeShipmentUseCase;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Presentation\Http\Requests\BulkTransferShipmentsRequest;
 use App\Features\Customers\Presentation\Http\Requests\StoreEmployeeShipmentRequest;
@@ -24,9 +25,10 @@ use Illuminate\Http\Request;
  * Branch employee shipment operations (the employee console): search
  * and inspect the shipments that touch my branch, transfer held
  * shipments into the warehouse, and create shipments at the counter
- * for walk-in customers. Everything is scoped to the employee's own
- * branch — a shipment is visible only while my branch is its sender
- * or its receiver side; anything else is invisible (404).
+ * for walk-in customers. Visibility follows my branch's
+ * shipment_visibility setting (all / own / warehouse / district,
+ * default own = sender or receiver side is my branch); anything
+ * outside it is invisible (404 on detail).
  */
 class EmployeeShipmentController extends Controller
 {
@@ -160,16 +162,21 @@ class EmployeeShipmentController extends Controller
     }
 
     /**
-     * Shipments related to the given branch on either side of the journey.
+     * Shipments visible to the given branch under its
+     * shipment_visibility setting. A missing branch row (employee
+     * pointing at a deleted branch) sees nothing.
      *
      * @return Builder<Shipment>
      */
     private function branchShipmentsQuery(int $branchId): Builder
     {
-        return Shipment::query()->where(function (Builder $query) use ($branchId): void {
-            $query->where('sender_branch_id', $branchId)
-                ->orWhere('receiver_branch_id', $branchId);
-        });
+        $branch = Branch::query()->find($branchId);
+
+        if ($branch === null) {
+            return Shipment::query()->whereRaw('1 = 0');
+        }
+
+        return Shipment::query()->visibleToBranch($branch);
     }
 
     private function employeeFor(User $user): EmployeeEntity

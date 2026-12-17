@@ -22,6 +22,7 @@ class BranchResource extends JsonResource
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
             'manager_employee_id' => $this->managerEmployeeId,
+            'shipment_visibility' => $this->shipmentVisibility->value,
             'created_at' => $this->createdAt?->format(DATE_ATOM),
             'updated_at' => $this->updatedAt?->format(DATE_ATOM),
         ];

@@ -5,10 +5,12 @@ namespace App\Features\Customers\Infrastructure\Persistence\Models;
 use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
+use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use App\Features\Customers\Domain\Enums\WarehouseState;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -56,6 +58,50 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Shipment extends Model
 {
     use HasAuditColumns;
+
+    /**
+     * Branch-staff visibility (branches.shipment_visibility, Ahmed
+     * 2026-12-17): which shipments a branch's manager / employees /
+     * keeper may see in the branch-scoped list, search and detail.
+     * Operational surfaces (pickup queue, courier/driver tasks,
+     * warehouse transfers, trips, custody) do NOT use this scope —
+     * they keep their own assignment-based authorization.
+     *
+     * @param  Builder<Shipment>  $query
+     * @return Builder<Shipment>
+     */
+    public function scopeVisibleToBranch(Builder $query, Branch $branch): Builder
+    {
+        return match ($branch->shipment_visibility) {
+            ShipmentVisibility::All => $query,
+            ShipmentVisibility::Own => $query->where(function (Builder $q) use ($branch): void {
+                $q->where('sender_branch_id', $branch->id)
+                    ->orWhere('receiver_branch_id', $branch->id);
+            }),
+            ShipmentVisibility::Warehouse => $query->where(function (Builder $q) use ($branch): void {
+                $q->where(function (Builder $held) use ($branch): void {
+                    $held->where('status', ShipmentStatus::AtSourceBranch->value)
+                        ->where('sender_branch_id', $branch->id);
+                })->orWhere(function (Builder $held) use ($branch): void {
+                    $held->where('status', ShipmentStatus::AtDestinationBranch->value)
+                        ->where('receiver_branch_id', $branch->id);
+                });
+            }),
+            ShipmentVisibility::District => $branch->district_id === null
+                // A branch with no district matches no district.
+                ? $query->whereRaw('1 = 0')
+                : $query->where(function (Builder $q) use ($branch): void {
+                    $q->where('pickup_district_id', $branch->district_id)
+                        // Receiver side: the district of the branch that
+                        // serves the receiver, or the home-delivery
+                        // district once one is recorded.
+                        ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
+                            $receiver->where('district_id', $branch->district_id);
+                        })
+                        ->orWhere('delivery_address->district_id', $branch->district_id);
+                }),
+        };
+    }
 
     public function customer(): BelongsTo
     {
