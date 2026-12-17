@@ -79,13 +79,20 @@ test('a non-admin cannot manage employee profiles', function () {
 test('an admin can list employees and filter by branch', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
 
-    Employee::factory()->create(['branch_id' => $this->taizBranch->id]);
+    $named = Employee::factory()->create(['branch_id' => $this->taizBranch->id]);
     Employee::factory()->create(['branch_id' => $this->taizBranch->id]);
     Employee::factory()->create(['branch_id' => $this->sanaaBranch->id]);
 
+    // The list carries the employee's name + phone and branch name so
+    // consoles can display them without a second users lookup.
     $this->getJson('/api/employees')
         ->assertOk()
-        ->assertJsonCount(3, 'data');
+        ->assertJsonCount(3, 'data')
+        ->assertJsonFragment([
+            'full_name' => $named->user->full_name,
+            'phone' => $named->user->phone,
+        ])
+        ->assertJsonFragment(['name' => $this->taizBranch->name]);
 
     $this->getJson("/api/employees?branch_id={$this->taizBranch->id}")
         ->assertOk()
