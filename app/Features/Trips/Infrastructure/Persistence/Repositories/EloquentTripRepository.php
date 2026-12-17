@@ -153,7 +153,16 @@ class EloquentTripRepository implements TripRepositoryInterface
             $query = $query->newQuery()->whereKey($query->getKey());
         }
 
-        return $query->with('driver:id,full_name,phone')->withCount('shipments')->withSum('shipments', 'total_weight');
+        return $query
+            ->with([
+                'driver:id,full_name,phone',
+                'sourceBranch:id,name',
+                'destinationBranch:id,name',
+                'vehicle:id,plate_number,model,type',
+                'vehicle.vehicleType:code,name_ar',
+            ])
+            ->withCount('shipments')
+            ->withSum('shipments', 'total_weight');
     }
 
     /**

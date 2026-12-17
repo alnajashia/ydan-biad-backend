@@ -142,3 +142,49 @@ test('a keeper lists only the pending transfers of their own branch', function (
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $mine->id);
 });
+
+test('the keeper transfer list carries the initiating employee name', function () {
+    $source = tripsSourceBranch();
+    $destination = tripsDestinationBranch();
+    $shipment = tripsShipment($source, $destination, 'at_source_branch');
+    $employeeUser = User::factory()->employee()->create(['full_name' => 'موظف التحويل']);
+    $employee = Employee::factory()->create([
+        'user_id' => $employeeUser->id,
+        'branch_id' => $source->id,
+    ]);
+    WarehouseTransfer::factory()->create([
+        'shipment_id' => $shipment->id,
+        'initiated_by_employee_id' => $employee->id,
+        'status' => 'pending',
+    ]);
+
+    Sanctum::actingAs(tripsKeeperFor($source));
+
+    $this->getJson('/api/warehouse/transfers')
+        ->assertOk()
+        ->assertJsonPath('data.0.initiated_by_name', 'موظف التحويل')
+        ->assertJsonPath('data.0.shipment.tracking_number', $shipment->tracking_number);
+});
+
+test('notification search matches the shipment tracking number', function () {
+    $source = tripsSourceBranch();
+    $destination = tripsDestinationBranch();
+    $shipment = tripsShipment($source, $destination, 'at_source_branch');
+    $keeper = tripsKeeperFor($source);
+    CustomerNotification::query()->create([
+        'user_id' => $keeper->id,
+        'shipment_id' => $shipment->id,
+        'title' => 'تنبيه شحنة',
+        'body' => 'وصلت شحنة إلى الفرع.',
+    ]);
+
+    Sanctum::actingAs($keeper);
+
+    $this->getJson('/api/notifications')
+        ->assertOk()
+        ->assertJsonPath('data.0.shipment_tracking_number', $shipment->tracking_number);
+
+    $this->getJson('/api/notifications?q='.urlencode($shipment->tracking_number))
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+});
