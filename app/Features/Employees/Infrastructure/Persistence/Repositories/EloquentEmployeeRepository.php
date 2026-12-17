@@ -18,7 +18,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     {
         $model = Employee::create($data);
         BranchManagerSynchronizer::syncFromEmployee($model);
-        $model->load('job');
+        $model->load(['job', 'user', 'branch']);
 
         return EmployeeMapper::toEntity($model);
     }
@@ -32,7 +32,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
         $model->update($data);
         $model->refresh();
         BranchManagerSynchronizer::syncFromEmployee($model);
-        $model->load('job');
+        $model->load(['job', 'user', 'branch']);
 
         return EmployeeMapper::toEntity($model);
     }
@@ -56,14 +56,14 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
 
     public function findById(int $id): ?EmployeeEntity
     {
-        $model = Employee::query()->with('job')->find($id);
+        $model = Employee::query()->with(['job', 'user', 'branch'])->find($id);
 
         return $model !== null ? EmployeeMapper::toEntity($model) : null;
     }
 
     public function findByUserId(int $userId): ?EmployeeEntity
     {
-        $model = Employee::query()->with('job')->where('user_id', $userId)->first();
+        $model = Employee::query()->with(['job', 'user', 'branch'])->where('user_id', $userId)->first();
 
         return $model !== null ? EmployeeMapper::toEntity($model) : null;
     }
@@ -73,7 +73,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
      */
     public function paginate(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
     {
-        $query = Employee::query()->with('job')->latest();
+        $query = Employee::query()->with(['job', 'user', 'branch'])->latest();
 
         if ($branchId !== null) {
             $query->where('branch_id', $branchId);
@@ -96,7 +96,7 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     public function listByBranch(int $branchId): array
     {
         return Employee::query()
-            ->with('job')
+            ->with(['job', 'user', 'branch'])
             ->where('branch_id', $branchId)
             ->latest()
             ->get()

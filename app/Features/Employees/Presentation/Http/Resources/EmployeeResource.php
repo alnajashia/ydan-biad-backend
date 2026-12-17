@@ -18,6 +18,8 @@ class EmployeeResource extends JsonResource
             'branch_id' => $this->branchId,
             'job_id' => $this->jobId,
             'job' => $this->job !== null ? new JobResource($this->job) : null,
+            'user' => $this->user,
+            'branch' => $this->branch,
             'employee_number' => $this->employeeNumber,
             'created_at' => $this->createdAt?->format(DATE_ATOM),
             'updated_at' => $this->updatedAt?->format(DATE_ATOM),
