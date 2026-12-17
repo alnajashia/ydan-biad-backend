@@ -34,6 +34,7 @@ use App\Features\Fleet\Presentation\Http\Controllers\VehicleController;
 use App\Features\Fleet\Presentation\Http\Controllers\VehicleTypeController;
 use App\Features\Locations\Presentation\Http\Controllers\AvailableDatesController;
 use App\Features\Locations\Presentation\Http\Controllers\BranchController;
+use App\Features\Locations\Presentation\Http\Controllers\BranchProfileController;
 use App\Features\Locations\Presentation\Http\Controllers\CityController;
 use App\Features\Locations\Presentation\Http\Controllers\DistrictController;
 use App\Features\Locations\Presentation\Http\Controllers\HolidayController;
@@ -173,6 +174,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/branch-manager/available-users', [BranchManagerEmployeeController::class, 'availableUsers'])->middleware('permission:employees.create');
             Route::post('/branch-manager/employees/existing', [BranchManagerEmployeeController::class, 'storeExisting'])->middleware('permission:employees.create');
             Route::post('/admin/employees/with-account', [EmployeeController::class, 'storeWithAccount'])->middleware('permission:employees.create');
+            Route::get('/branch-manager/branch-profile', [BranchProfileController::class, 'show']);
+            Route::get('/employee/branch-profile', [BranchProfileController::class, 'show']);
             Route::get('/branch-manager/jobs', [BranchManagerEmployeeController::class, 'jobs'])->middleware('permission:employees.create');
             Route::get('/branch-manager/couriers', [BranchManagerRosterController::class, 'couriers'])->middleware('permission:shipments.assign_courier');
             Route::get('/branch-manager/drivers', [BranchManagerRosterController::class, 'drivers'])->middleware('permission:trips.manage');

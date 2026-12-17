@@ -30,6 +30,13 @@ class CustomerReferenceController extends Controller
             ->orderBy('name')
             ->get();
 
+        // delivery_price is resolved live (district, else city) —
+        // there is no branch-level price column to go stale.
+        $branches->each(fn (Branch $branch) => $branch->setAttribute(
+            'delivery_price',
+            $branch->district?->delivery_price ?? $branch->city?->delivery_price,
+        ));
+
         return response()->json(['data' => $branches]);
     }
 
