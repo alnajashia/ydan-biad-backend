@@ -47,6 +47,7 @@ use App\Features\Trips\Presentation\Http\Controllers\KeeperTripController;
 use App\Features\Trips\Presentation\Http\Controllers\TripController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
+use App\Features\Users\Presentation\Http\Controllers\PasswordController;
 use App\Features\Users\Presentation\Http\Controllers\PhoneVerificationController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
@@ -61,6 +62,8 @@ Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('th
 // Pre-registration phone verification: request a code, verify it, then
 // register with the returned token. Codes are stored only — nothing here
 // sends an SMS.
+Route::post('/auth/forgot-password', [PasswordController::class, 'forgot'])->middleware('throttle:5,1');
+Route::post('/auth/reset-password', [PasswordController::class, 'reset'])->middleware('throttle:10,1');
 Route::post('/auth/phone/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:5,1');
 Route::post('/auth/phone/verify', [PhoneVerificationController::class, 'verifyCode'])->middleware('throttle:10,1');
 
@@ -82,6 +85,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/me/permissions', [PermissionController::class, 'mine']);
+        Route::post('/me/password', [PasswordController::class, 'change']);
 
         // Admin user management
         Route::group([], function () {
