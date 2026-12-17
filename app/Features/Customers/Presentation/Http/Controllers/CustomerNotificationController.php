@@ -27,7 +27,9 @@ class CustomerNotificationController extends Controller
         if ($search !== '') {
             $query->where(function ($q) use ($search): void {
                 $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('body', 'like', "%{$search}%");
+                    ->orWhere('body', 'like', "%{$search}%")
+                    ->orWhereHas('shipment', fn ($shipmentQuery) => $shipmentQuery
+                        ->where('tracking_number', 'like', "%{$search}%"));
             });
         }
 

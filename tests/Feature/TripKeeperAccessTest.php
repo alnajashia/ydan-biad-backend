@@ -3,6 +3,7 @@
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -224,4 +225,43 @@ test('the trip resource exposes the OTP handover and receipt timestamps, never t
         ->assertOk()
         ->assertJsonPath('trip.otp_handed_over_at', fn ($value) => $value !== null)
         ->assertJsonMissing(['otp_code']);
+});
+
+test('keeper trip payloads carry branch names and vehicle plate, not only ids', function () {
+    $source = tripsSourceBranch();
+    $destination = tripsDestinationBranch();
+    $driver = User::factory()->driver()->create(['full_name' => 'سائق الرحلة']);
+    $vehicle = Vehicle::factory()->create([
+        'user_id' => $driver->id,
+        'plate_number' => 'YD-12345',
+        'model' => 'Toyota Hilux',
+    ]);
+
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $trip = $this->postJson('/api/trips', [
+        'source_branch_id' => $source->id,
+        'destination_branch_id' => $destination->id,
+        'driver_user_id' => $driver->id,
+        'vehicle_id' => $vehicle->id,
+    ])->assertCreated()
+        ->assertJsonPath('trip.driver_name', 'سائق الرحلة')
+        ->assertJsonPath('trip.source_branch_name', $source->name)
+        ->assertJsonPath('trip.destination_branch_name', $destination->name)
+        ->assertJsonPath('trip.vehicle_plate', 'YD-12345')
+        ->assertJsonPath('trip.vehicle_model', 'Toyota Hilux')
+        ->json('trip');
+
+    Sanctum::actingAs(keeperAccessKeeperFor($destination));
+
+    $this->getJson('/api/warehouse/trips')
+        ->assertOk()
+        ->assertJsonPath('data.0.driver_name', 'سائق الرحلة')
+        ->assertJsonPath('data.0.source_branch_name', $source->name)
+        ->assertJsonPath('data.0.destination_branch_name', $destination->name)
+        ->assertJsonPath('data.0.vehicle_plate', 'YD-12345');
+
+    $this->getJson("/api/warehouse/trips/{$trip['id']}")
+        ->assertOk()
+        ->assertJsonPath('trip.driver_name', 'سائق الرحلة')
+        ->assertJsonPath('trip.vehicle_plate', 'YD-12345');
 });
