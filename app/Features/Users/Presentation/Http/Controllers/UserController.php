@@ -7,6 +7,7 @@ use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
 use App\Features\Users\Application\Services\UserService;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
 use App\Features\Users\Presentation\Http\Requests\StoreUserRequest;
 use App\Features\Users\Presentation\Http\Requests\UpdateUserRequest;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
@@ -17,6 +18,8 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class UserController extends Controller
 {
+    use GuardsStaffPersonalData;
+
     public function __construct(
         private readonly UserService $userService,
         private readonly ActivityLogger $activity,
@@ -50,6 +53,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, int $userId): JsonResponse
     {
+        $this->guardStaffPersonalEdit($request, $userId);
         $validated = $request->validated();
 
         $updated = $this->userService->update($userId, UpdateUserDTO::toDto($validated));
