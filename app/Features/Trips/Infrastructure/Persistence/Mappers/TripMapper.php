@@ -46,6 +46,14 @@ final class TripMapper
             updatedAt: $trip->updated_at?->toDateTimeImmutable(),
             driverName: $trip->driver?->full_name,
             driverPhone: $trip->driver?->phone,
+            sourceBranchName: $trip->relationLoaded('sourceBranch') ? $trip->sourceBranch?->name : null,
+            destinationBranchName: $trip->relationLoaded('destinationBranch') ? $trip->destinationBranch?->name : null,
+            vehiclePlate: $trip->relationLoaded('vehicle') ? $trip->vehicle?->plate_number : null,
+            vehicleModel: $trip->relationLoaded('vehicle') ? $trip->vehicle?->model : null,
+            vehicleType: $trip->relationLoaded('vehicle') ? $trip->vehicle?->type : null,
+            vehicleTypeName: $trip->relationLoaded('vehicle') && $trip->vehicle?->relationLoaded('vehicleType')
+                ? $trip->vehicle->vehicleType?->name_ar
+                : null,
         );
     }
 }
