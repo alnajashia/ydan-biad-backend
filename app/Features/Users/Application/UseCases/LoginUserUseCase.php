@@ -32,15 +32,19 @@ class LoginUserUseCase
             $this->logFailedAttempt($dto->phone->value, 'invalid_credentials');
 
             throw ValidationException::withMessages([
-                'phone' => ['The provided credentials are incorrect.'],
+                'phone' => [__('auth.invalid_credentials')],
             ]);
         }
 
         if (! $user->canAuthenticate()) {
             $this->logFailedAttempt($dto->phone->value, 'account_not_active');
 
+            // Credentials were correct, so it is safe to say WHY the
+            // account cannot log in: suspended vs awaiting activation.
             throw ValidationException::withMessages([
-                'phone' => ['حسابك بانتظار تأكيد مدير النظام. سنعلمك برسالة عند تأكيده، ثم يمكنك تسجيل الدخول.'],
+                'phone' => [__($user->isSuspended()
+                    ? 'auth.account_suspended'
+                    : 'auth.account_pending_activation')],
             ]);
         }
 
