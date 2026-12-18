@@ -19,7 +19,7 @@ class DatabaseSeeder extends Seeder
     {
         $user = User::factory()->create([
             'full_name' => 'Test User',
-            'phone' => '777000000',
+            'phone' => '781628009',
             'role' => UserRole::Admin,
         ]);
 
