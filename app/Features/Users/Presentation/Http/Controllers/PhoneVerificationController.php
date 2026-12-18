@@ -30,7 +30,7 @@ class PhoneVerificationController extends Controller
         );
 
         return response()->json([
-            'message' => 'Verification code stored. It will be delivered by SMS.',
+            'message' => __('auth.phone_code_sent'),
             ...$result,
         ]);
     }

@@ -2,11 +2,12 @@
 
 namespace App\Features\Users\Application\UseCases;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -16,12 +17,16 @@ use Illuminate\Validation\ValidationException;
  * by this system — sending is a separate, later step; this only stores
  * the code so a future SMS step can deliver it.
  *
- * A new code may be requested only once every 15 minutes (the 422
- * carries retry_after_seconds); the code itself is valid for 15 minutes.
+ * A new code may be requested once a minute (the 422 carries
+ * retry_after_seconds); the code itself is valid for 15 minutes. The
+ * verification row and the queued SMS row are written in ONE
+ * transaction: a failed SMS insert must never leave a fresh
+ * last_sent_at behind, or every resend would be refused while
+ * sms_messages stays empty.
  */
 class SendPhoneVerificationCodeUseCase
 {
-    public const RESEND_INTERVAL_SECONDS = 900;
+    public const RESEND_INTERVAL_SECONDS = 60;
 
     public const CODE_TTL_SECONDS = 900;
 
@@ -40,9 +45,17 @@ class SendPhoneVerificationCodeUseCase
                 'reason' => 'already_registered',
             ]);
 
-            throw ValidationException::withMessages([
-                'phone' => ['This phone number is already registered.'],
+            $message = __('auth.phone_already_registered');
+            $exception = ValidationException::withMessages([
+                'phone' => [$message],
             ]);
+            $exception->response = response()->json([
+                'message' => $message,
+                'errors' => ['phone' => [$message]],
+                'code' => 'phone_already_registered',
+            ], 422);
+
+            throw $exception;
         }
 
         $record = PhoneVerification::query()->firstOrNew(['phone' => $phone->value]);
@@ -57,12 +70,13 @@ class SendPhoneVerificationCodeUseCase
                     'retry_after_seconds' => $retryAfter,
                 ]);
 
+                $message = __('auth.phone_code_resend_too_soon');
                 $exception = ValidationException::withMessages([
-                    'phone' => ['Please wait before requesting a new code.'],
+                    'phone' => [$message],
                 ]);
                 $exception->response = response()->json([
-                    'message' => 'Please wait before requesting a new code.',
-                    'errors' => ['phone' => ['Please wait before requesting a new code.']],
+                    'message' => $message,
+                    'errors' => ['phone' => [$message]],
                     'retry_after_seconds' => $retryAfter,
                 ], 422);
 
@@ -72,23 +86,25 @@ class SendPhoneVerificationCodeUseCase
 
         $code = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
 
-        $record->fill([
-            'code_hash' => Hash::make($code),
-            'expires_at' => now()->addSeconds(self::CODE_TTL_SECONDS),
-            'last_sent_at' => now(),
-            'attempts' => 0,
-            'verified_at' => null,
-            'verification_token_hash' => null,
-            'token_expires_at' => null,
-        ]);
-        $record->save();
+        DB::transaction(function () use ($record, $phone, $code): void {
+            $record->fill([
+                'code_hash' => Hash::make($code),
+                'expires_at' => now()->addSeconds(self::CODE_TTL_SECONDS),
+                'last_sent_at' => now(),
+                'attempts' => 0,
+                'verified_at' => null,
+                'verification_token_hash' => null,
+                'token_expires_at' => null,
+            ]);
+            $record->save();
 
-        SmsMessage::create([
-            'recipient_phone' => $phone->value,
-            'body' => "رمز التحقق لحسابك في يداً بيد هو: {$code}",
-            'purpose' => 'phone_verification',
-            'status' => 'queued',
-        ]);
+            SmsMessage::create([
+                'recipient_phone' => $phone->value,
+                'body' => "رمز التحقق لحسابك في يداً بيد هو: {$code}",
+                'purpose' => 'phone_verification',
+                'status' => 'queued',
+            ]);
+        });
 
         $this->activity->log(null, 'phone.code_sent', null, [], [
             'phone' => $phone->value,
