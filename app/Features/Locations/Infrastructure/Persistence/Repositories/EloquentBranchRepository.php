@@ -2,6 +2,7 @@
 
 namespace App\Features\Locations\Infrastructure\Persistence\Repositories;
 
+use App\Features\Customers\Domain\BranchShipmentPermissions;
 use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -35,6 +36,15 @@ class EloquentBranchRepository implements BranchRepositoryInterface
     public function update(int $branchId, array $data): BranchEntity
     {
         $model = Branch::query()->findOrFail($branchId);
+
+        // A partial shipment-permission matrix merges over the
+        // branch's current scopes; omitted actions stay as they are.
+        if (isset($data['shipment_permissions']) && is_array($data['shipment_permissions'])) {
+            $data['shipment_permissions'] = BranchShipmentPermissions::normalize(
+                array_merge($model->normalizedShipmentPermissions(), $data['shipment_permissions']),
+            );
+        }
+
         $model->update($data);
         $model->refresh();
 

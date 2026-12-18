@@ -24,7 +24,7 @@ final class BranchMapper
             // assigned before the sync existed.
             managerEmployeeId: $branch->manager_employee_id
                 ?? BranchManagerSynchronizer::managerEmployeeIdForBranch($branch->id),
-            shipmentVisibility: $branch->shipment_visibility,
+            shipmentPermissions: $branch->normalizedShipmentPermissions(),
             createdAt: $branch->created_at?->toDateTimeImmutable(),
             updatedAt: $branch->updated_at?->toDateTimeImmutable(),
         );

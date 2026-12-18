@@ -3,8 +3,8 @@
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
 use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
+use App\Features\Customers\Domain\BranchShipmentPermissions;
 use App\Features\Customers\Domain\Enums\BranchStatus;
-use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'city_id',
     'district_id',
     'manager_employee_id',
-    'shipment_visibility',
+    'shipment_permissions',
     'created_by',
     'updated_by',
 ])]
@@ -31,7 +31,7 @@ class Branch extends Model
      * @var array<string, string>
      */
     protected $attributes = [
-        'shipment_visibility' => 'own',
+        'shipment_permissions' => '{"view":["branch"],"create":["branch"],"edit":["branch"],"delete":["branch"]}',
     ];
 
     /**
@@ -40,7 +40,29 @@ class Branch extends Model
      *
      * @var list<string>
      */
-    protected $hidden = ['shipment_visibility'];
+    protected $hidden = ['shipment_permissions'];
+
+    /**
+     * Scopes granted to this branch's staff for one shipment action
+     * (view|create|edit|delete), normalized: 'all' exclusive, empty
+     * list = the action is denied.
+     *
+     * @return list<string>
+     */
+    public function shipmentScopesFor(string $action): array
+    {
+        return BranchShipmentPermissions::scopesFor($this->shipment_permissions, $action);
+    }
+
+    /**
+     * The full normalized permission matrix.
+     *
+     * @return array<string, list<string>>
+     */
+    public function normalizedShipmentPermissions(): array
+    {
+        return BranchShipmentPermissions::normalize($this->shipment_permissions);
+    }
 
     public function city(): BelongsTo
     {
@@ -75,7 +97,7 @@ class Branch extends Model
     {
         return [
             'status' => BranchStatus::class,
-            'shipment_visibility' => ShipmentVisibility::class,
+            'shipment_permissions' => 'array',
             'latitude' => 'float',
             'longitude' => 'float',
         ];
