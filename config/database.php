@@ -17,7 +17,10 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    // Local development defaults to MySQL. On hosting (Render/Supabase)
+    // DATABASE_URL is set and PostgreSQL is used instead. An explicit
+    // DB_CONNECTION always wins (tests set sqlite, Render sets pgsql).
+    'default' => env('DB_CONNECTION', env('DATABASE_URL') ? 'pgsql' : 'mysql'),
 
     /*
     |--------------------------------------------------------------------------
@@ -86,7 +89,8 @@ return [
 
         'pgsql' => [
             'driver' => 'pgsql',
-            'url' => env('DB_URL'),
+            // Render/Heroku-style providers expose DATABASE_URL.
+            'url' => env('DB_URL', env('DATABASE_URL')),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'laravel'),

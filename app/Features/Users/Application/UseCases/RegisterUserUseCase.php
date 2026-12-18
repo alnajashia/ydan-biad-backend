@@ -82,7 +82,7 @@ class RegisterUserUseCase
     private function storeImage(UploadedFile|string $image): string
     {
         if ($image instanceof UploadedFile) {
-            return $image->store('identity', 'public');
+            return $image->store('identity', config('filesystems.uploads_disk', 'public'));
         }
 
         return $image;

@@ -20,6 +20,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trust proxies only where a hosting proxy actually sits in
+        // front of the app (Render sets RENDER_EXTERNAL_URL; or set
+        // TRUSTED_PROXIES explicitly). Locally nothing is trusted, so
+        // forwarded headers cannot be spoofed in development.
+        $trustedProxies = env('TRUSTED_PROXIES', env('RENDER_EXTERNAL_URL') ? '*' : null);
+        if ($trustedProxies) {
+            $middleware->trustProxies(at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', $trustedProxies)));
+        }
         $middleware->api(prepend: [SetLocale::class]);
         $middleware->alias([
             'role' => EnsureRole::class,
