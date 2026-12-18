@@ -9,4 +9,7 @@ return [
     'account_not_active' => 'هذا الحساب غير مفعّل.',
     'phone_required' => 'رقم الهاتف مطلوب.',
     'password_required' => 'كلمة المرور مطلوبة.',
+    'phone_already_registered' => 'هذا الرقم مسجّل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.',
+    'phone_code_resend_too_soon' => 'انتظر قليلاً قبل طلب رمز جديد.',
+    'phone_code_sent' => 'تم حفظ رمز التحقق، وسيصلك برسالة نصية.',
 ];

@@ -9,6 +9,7 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -47,19 +48,22 @@ class PasswordController extends Controller
 
         if ($user !== null) {
             $code = (string) random_int(100000, 999999);
-            PasswordResetCode::query()->where('user_id', $user->id)->whereNull('used_at')->delete();
-            PasswordResetCode::query()->create([
-                'user_id' => $user->id,
-                'code_hash' => Hash::make($code),
-                'expires_at' => now()->addMinutes(15),
-            ]);
-            SmsMessage::query()->create([
-                'recipient_phone' => $user->phone,
-                'body' => "رمز استرجاع كلمة المرور في خدمة «يد بيد» هو: {$code}. صالح لمدة 15 دقيقة. لا تشاركه مع أحد.",
-                'purpose' => 'password_reset',
-                'user_id' => $user->id,
-                'status' => 'queued',
-            ]);
+            // One transaction: reset code + queued SMS row together.
+            DB::transaction(function () use ($user, $code): void {
+                PasswordResetCode::query()->where('user_id', $user->id)->whereNull('used_at')->delete();
+                PasswordResetCode::query()->create([
+                    'user_id' => $user->id,
+                    'code_hash' => Hash::make($code),
+                    'expires_at' => now()->addMinutes(15),
+                ]);
+                SmsMessage::query()->create([
+                    'recipient_phone' => $user->phone,
+                    'body' => "رمز استرجاع كلمة المرور في خدمة «يد بيد» هو: {$code}. صالح لمدة 15 دقيقة. لا تشاركه مع أحد.",
+                    'purpose' => 'password_reset',
+                    'user_id' => $user->id,
+                    'status' => 'queued',
+                ]);
+            });
         }
 
         return response()->json([

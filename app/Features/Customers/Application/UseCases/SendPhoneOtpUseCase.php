@@ -5,6 +5,7 @@ namespace App\Features\Customers\Application\UseCases;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -31,22 +32,26 @@ class SendPhoneOtpUseCase
         $now = now();
         $expiresAt = $now->copy()->addMinutes(10);
 
-        $record = PhoneVerification::query()->firstOrNew(['phone' => $userPhone]);
-        $record->fill([
-            'code_hash' => Hash::make($plainCode),
-            'expires_at' => $expiresAt,
-            'last_sent_at' => $now,
-            'attempts' => 0,
-        ]);
-        $record->save();
+        // One transaction: the code row and its queued SMS row land
+        // together or not at all (storage only — never sent here).
+        DB::transaction(function () use ($userPhone, $plainCode, $expiresAt, $now, $userId): void {
+            $record = PhoneVerification::query()->firstOrNew(['phone' => $userPhone]);
+            $record->fill([
+                'code_hash' => Hash::make($plainCode),
+                'expires_at' => $expiresAt,
+                'last_sent_at' => $now,
+                'attempts' => 0,
+            ]);
+            $record->save();
 
-        SmsMessage::create([
-            'recipient_phone' => $userPhone,
-            'body' => "رمز التحقق لرقم هاتفك في يداً بيد هو: {$plainCode}",
-            'purpose' => 'customer_phone_otp',
-            'user_id' => $userId,
-            'status' => 'queued',
-        ]);
+            SmsMessage::create([
+                'recipient_phone' => $userPhone,
+                'body' => "رمز التحقق لرقم هاتفك في يداً بيد هو: {$plainCode}",
+                'purpose' => 'customer_phone_otp',
+                'user_id' => $userId,
+                'status' => 'queued',
+            ]);
+        });
 
         $result = ['expires_at' => $expiresAt->toAtomString()];
 

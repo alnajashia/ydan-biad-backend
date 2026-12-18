@@ -3,7 +3,9 @@
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +35,13 @@ test('a code can be requested for a phone and verified to receive a token', func
     // The code is stored hashed, never in plain text.
     expect($record->code_hash)->toStartWith('$2y$');
 
+    // The queued SMS row is stored with the code (storage only).
+    $this->assertDatabaseHas('sms_messages', [
+        'recipient_phone' => '777123456',
+        'purpose' => 'phone_verification',
+        'status' => 'queued',
+    ]);
+
     // The stored code is random; verify through a known seeded row.
     phoneVerificationRow('777999888');
 
@@ -43,22 +52,56 @@ test('a code can be requested for a phone and verified to receive a token', func
         ->assertJsonStructure(['message', 'verification_token', 'expires_in_seconds']);
 });
 
-test('a second code cannot be requested within 15 minutes', function () {
-    phoneVerificationRow('777123456', ['last_sent_at' => now()->subMinutes(5)]);
+test('a second code cannot be requested within one minute', function () {
+    phoneVerificationRow('777123456', ['last_sent_at' => now()->subSeconds(10)]);
 
     $this->postJson('/api/auth/phone/send-code', [
         'phone' => '777123456',
     ])->assertUnprocessable()
         ->assertJsonValidationErrors('phone')
-        ->assertJsonPath('retry_after_seconds', fn (int $seconds): bool => $seconds > 0 && $seconds <= 900);
+        ->assertJsonPath('retry_after_seconds', fn (int $seconds): bool => $seconds > 0 && $seconds <= 60);
+
+    // A refused resend stores no SMS row.
+    expect(SmsMessage::query()->count())->toBe(0);
 });
 
-test('a code can be requested again after 15 minutes', function () {
-    phoneVerificationRow('777123456', ['last_sent_at' => now()->subMinutes(16)]);
+test('resend after one minute stores a fresh code and a new SMS row', function () {
+    phoneVerificationRow('777123456', ['last_sent_at' => now()->subSeconds(61)]);
 
     $this->postJson('/api/auth/phone/send-code', [
         'phone' => '777123456',
     ])->assertOk()->assertJsonPath('retry_after_seconds', 0);
+
+    $this->assertDatabaseHas('sms_messages', [
+        'recipient_phone' => '777123456',
+        'purpose' => 'phone_verification',
+        'status' => 'queued',
+    ]);
+});
+
+test('an already registered phone gets a clear Arabic message and no SMS row', function () {
+    User::factory()->create(['phone' => '777123456']);
+
+    $this->postJson('/api/auth/phone/send-code', [
+        'phone' => '777123456',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_already_registered')
+        ->assertJsonPath('message', 'هذا الرقم مسجّل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.');
+
+    expect(SmsMessage::query()->count())->toBe(0)
+        ->and(PhoneVerification::query()->count())->toBe(0);
+});
+
+test('a phone typed with Arabic-Indic digits is normalized and stored', function () {
+    $this->postJson('/api/auth/phone/send-code', [
+        'phone' => '٧٧٧١٢٣٤٥٦',
+    ])->assertOk();
+
+    $this->assertDatabaseHas('sms_messages', [
+        'recipient_phone' => '777123456',
+        'purpose' => 'phone_verification',
+        'status' => 'queued',
+    ]);
 });
 
 test('a wrong code is rejected and the user stays on the same step', function () {
