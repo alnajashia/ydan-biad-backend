@@ -2,14 +2,15 @@
 
 namespace App\Features\Locations\Presentation\Http\Controllers;
 
+use App\Features\Customers\Domain\BranchShipmentPermissions;
 use App\Features\Customers\Domain\Enums\BranchStatus;
-use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Locations\Application\DTOs\CreateBranchDTO;
 use App\Features\Locations\Application\DTOs\UpdateBranchDTO;
 use App\Features\Locations\Application\Services\BranchService;
+use App\Features\Locations\Presentation\Http\Requests\ShipmentPermissionsRules;
 use App\Features\Locations\Presentation\Http\Requests\StoreBranchRequest;
 use App\Features\Locations\Presentation\Http\Requests\UpdateBranchRequest;
 use App\Features\Locations\Presentation\Http\Resources\BranchResource;
@@ -17,7 +18,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Validation\Rules\Enum;
 
 class BranchController extends Controller
 {
@@ -79,15 +79,17 @@ class BranchController extends Controller
     }
 
     /**
-     * PATCH /api/admin/branches/{id}/visibility — set how much of
-     * the shipment network this branch's staff may see
-     * (all / own / warehouse / district).
+     * PATCH /api/admin/branches/{id}/shipment-permissions — set the
+     * per-action shipment scopes for this branch's staff:
+     * {"shipment_permissions":{"view":[...],"create":[...],
+     * "edit":[...],"delete":[...]}} with scopes
+     * all|branch|warehouse|district|city (union, 'all' exclusive,
+     * empty list denies the action). Any subset of actions may be
+     * sent; omitted actions keep their current scopes.
      */
-    public function updateVisibility(Request $request, int $branch): JsonResponse
+    public function updateShipmentPermissions(Request $request, int $branch): JsonResponse
     {
-        $validated = $request->validate([
-            'shipment_visibility' => ['required', new Enum(ShipmentVisibility::class)],
-        ]);
+        $validated = $request->validate(ShipmentPermissionsRules::rules(required: true));
 
         $model = Branch::query()->find($branch);
 
@@ -95,7 +97,12 @@ class BranchController extends Controller
             abort(404);
         }
 
-        $model->update(['shipment_visibility' => $validated['shipment_visibility']]);
+        $model->update([
+            'shipment_permissions' => BranchShipmentPermissions::normalize(array_merge(
+                $model->normalizedShipmentPermissions(),
+                $validated['shipment_permissions'],
+            )),
+        ]);
 
         return response()->json([
             'branch' => new BranchResource($this->branchService->find($branch)),

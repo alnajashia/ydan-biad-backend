@@ -2,8 +2,8 @@
 
 namespace App\Features\Locations\Application\DTOs;
 
+use App\Features\Customers\Domain\BranchShipmentPermissions;
 use App\Features\Customers\Domain\Enums\BranchStatus;
-use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 
 final readonly class CreateBranchDTO
 {
@@ -16,7 +16,8 @@ final readonly class CreateBranchDTO
         public int $cityId,
         public ?int $districtId,
         public ?int $managerEmployeeId,
-        public ShipmentVisibility $shipmentVisibility = ShipmentVisibility::Own,
+        /** @var array<string, list<string>> */
+        public array $shipmentPermissions = [],
     ) {}
 
     /**
@@ -33,7 +34,14 @@ final readonly class CreateBranchDTO
             cityId: (int) $data['city_id'],
             districtId: isset($data['district_id']) ? (int) $data['district_id'] : null,
             managerEmployeeId: isset($data['manager_employee_id']) ? (int) $data['manager_employee_id'] : null,
-            shipmentVisibility: isset($data['shipment_visibility']) ? ShipmentVisibility::from($data['shipment_visibility']) : ShipmentVisibility::Own,
+            // Partial matrix on create: omitted actions take the
+            // branch-scoped default.
+            shipmentPermissions: BranchShipmentPermissions::normalize(array_merge(
+                BranchShipmentPermissions::defaults(),
+                isset($data['shipment_permissions']) && is_array($data['shipment_permissions'])
+                    ? $data['shipment_permissions']
+                    : [],
+            )),
         );
     }
 
@@ -51,7 +59,9 @@ final readonly class CreateBranchDTO
             'city_id' => $this->cityId,
             'district_id' => $this->districtId,
             'manager_employee_id' => $this->managerEmployeeId,
-            'shipment_visibility' => $this->shipmentVisibility->value,
+            'shipment_permissions' => $this->shipmentPermissions === []
+                ? BranchShipmentPermissions::defaults()
+                : BranchShipmentPermissions::normalize($this->shipmentPermissions),
         ], static fn (mixed $v): bool => $v !== null);
     }
 }

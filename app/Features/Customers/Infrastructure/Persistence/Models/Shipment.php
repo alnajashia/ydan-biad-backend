@@ -4,8 +4,8 @@ namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
 use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
 use App\Features\Customers\Domain\Enums\PickupMethod;
+use App\Features\Customers\Domain\Enums\ShipmentScope;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
-use App\Features\Customers\Domain\Enums\ShipmentVisibility;
 use App\Features\Customers\Domain\Enums\WarehouseState;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -60,9 +60,11 @@ class Shipment extends Model
     use HasAuditColumns;
 
     /**
-     * Branch-staff visibility (branches.shipment_visibility, Ahmed
-     * 2026-12-17): which shipments a branch's manager / employees /
-     * keeper may see in the branch-scoped list, search and detail.
+     * Branch-staff shipment permissions
+     * (branches.shipment_permissions, Ahmed 2026-12-17): which
+     * shipments a branch's manager / employees / keeper may act on
+     * for one action (view|create|edit|delete). Scopes combine as a
+     * union; 'all' is exclusive; an empty list matches nothing.
      * Operational surfaces (pickup queue, courier/driver tasks,
      * warehouse transfers, trips, custody) do NOT use this scope —
      * they keep their own assignment-based authorization.
@@ -70,37 +72,128 @@ class Shipment extends Model
      * @param  Builder<Shipment>  $query
      * @return Builder<Shipment>
      */
-    public function scopeVisibleToBranch(Builder $query, Branch $branch): Builder
+    public function scopeWithinBranchShipmentScope(Builder $query, Branch $branch, string $action = 'view'): Builder
     {
-        return match ($branch->shipment_visibility) {
-            ShipmentVisibility::All => $query,
-            ShipmentVisibility::Own => $query->where(function (Builder $q) use ($branch): void {
-                $q->where('sender_branch_id', $branch->id)
-                    ->orWhere('receiver_branch_id', $branch->id);
-            }),
-            ShipmentVisibility::Warehouse => $query->where(function (Builder $q) use ($branch): void {
-                $q->where(function (Builder $held) use ($branch): void {
-                    $held->where('status', ShipmentStatus::AtSourceBranch->value)
-                        ->where('sender_branch_id', $branch->id);
-                })->orWhere(function (Builder $held) use ($branch): void {
-                    $held->where('status', ShipmentStatus::AtDestinationBranch->value)
-                        ->where('receiver_branch_id', $branch->id);
+        $scopes = $branch->shipmentScopesFor($action);
+
+        if (in_array(ShipmentScope::All->value, $scopes, true)) {
+            return $query;
+        }
+
+        if ($scopes === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $union) use ($branch, $scopes): void {
+            foreach ($scopes as $scope) {
+                $union->orWhere(function (Builder $q) use ($branch, $scope): void {
+                    match ($scope) {
+                        ShipmentScope::Branch->value => $q
+                            ->where('sender_branch_id', $branch->id)
+                            ->orWhere('receiver_branch_id', $branch->id),
+                        ShipmentScope::Warehouse->value => $q
+                            ->where(function (Builder $held) use ($branch): void {
+                                $held->where('status', ShipmentStatus::AtSourceBranch->value)
+                                    ->where('sender_branch_id', $branch->id);
+                            })
+                            ->orWhere(function (Builder $held) use ($branch): void {
+                                $held->where('status', ShipmentStatus::AtDestinationBranch->value)
+                                    ->where('receiver_branch_id', $branch->id);
+                            }),
+                        ShipmentScope::District->value => $branch->district_id === null
+                            // A branch with no district matches no district.
+                            ? $q->whereRaw('1 = 0')
+                            : $q->where('pickup_district_id', $branch->district_id)
+                                ->orWhereHas('senderBranch', function (Builder $sender) use ($branch): void {
+                                    $sender->where('district_id', $branch->district_id);
+                                })
+                                // Receiver side: the district of the branch
+                                // that serves the receiver, or the
+                                // home-delivery district once recorded.
+                                ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
+                                    $receiver->where('district_id', $branch->district_id);
+                                })
+                                ->orWhere('delivery_address->district_id', $branch->district_id),
+                        ShipmentScope::City->value => $q
+                            ->where('pickup_city_id', $branch->city_id)
+                            ->orWhereHas('senderBranch', function (Builder $sender) use ($branch): void {
+                                $sender->where('city_id', $branch->city_id);
+                            })
+                            ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
+                                $receiver->where('city_id', $branch->city_id);
+                            })
+                            ->orWhere('delivery_address->city_id', $branch->city_id),
+                        default => $q->whereRaw('1 = 0'),
+                    };
                 });
-            }),
-            ShipmentVisibility::District => $branch->district_id === null
-                // A branch with no district matches no district.
-                ? $query->whereRaw('1 = 0')
-                : $query->where(function (Builder $q) use ($branch): void {
-                    $q->where('pickup_district_id', $branch->district_id)
-                        // Receiver side: the district of the branch that
-                        // serves the receiver, or the home-delivery
-                        // district once one is recorded.
-                        ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
-                            $receiver->where('district_id', $branch->district_id);
-                        })
-                        ->orWhere('delivery_address->district_id', $branch->district_id);
-                }),
-        };
+            }
+        });
+    }
+
+    /**
+     * In-memory twin of scopeWithinBranchShipmentScope() for a single
+     * (possibly not yet persisted) shipment, used to authorize the
+     * create / edit / delete actions. $attributes may override the
+     * shipment's fields for a prospective shipment:
+     * sender_branch_id, receiver_branch_id, pickup_city_id,
+     * pickup_district_id, status, delivery_address,
+     * physically_at_branch_id (a counter dropoff being created at the
+     * actor's branch counts as physically there) and actor_branch_id
+     * (the branch serving a creation counts as its origin for the
+     * branch scope only — it must not make district/city scopes
+     * match by itself).
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function matchesBranchShipmentScope(Branch $branch, string $action, array $attributes = []): bool
+    {
+        $scopes = $branch->shipmentScopesFor($action);
+
+        if (in_array(ShipmentScope::All->value, $scopes, true)) {
+            return true;
+        }
+
+        $get = fn (string $key): mixed => array_key_exists($key, $attributes)
+            ? $attributes[$key]
+            : $this->getAttribute($key);
+
+        $senderBranchId = $get('sender_branch_id') !== null ? (int) $get('sender_branch_id') : null;
+        $receiverBranchId = $get('receiver_branch_id') !== null ? (int) $get('receiver_branch_id') : null;
+        $status = $get('status');
+        $status = $status instanceof ShipmentStatus ? $status->value : $status;
+        $deliveryAddress = $get('delivery_address');
+        $deliveryAddress = is_array($deliveryAddress) ? $deliveryAddress : [];
+
+        $senderBranch = $senderBranchId !== null ? Branch::query()->find($senderBranchId) : null;
+        $receiverBranch = $receiverBranchId !== null ? Branch::query()->find($receiverBranchId) : null;
+
+        foreach ($scopes as $scope) {
+            $matches = match ($scope) {
+                ShipmentScope::Branch->value => $senderBranchId === $branch->id
+                    || $receiverBranchId === $branch->id
+                    || ($attributes['actor_branch_id'] ?? null) === $branch->id,
+                ShipmentScope::Warehouse->value => ($attributes['physically_at_branch_id'] ?? null) === $branch->id
+                    || ($status === ShipmentStatus::AtSourceBranch->value && $senderBranchId === $branch->id)
+                    || ($status === ShipmentStatus::AtDestinationBranch->value && $receiverBranchId === $branch->id),
+                ShipmentScope::District->value => $branch->district_id !== null && (
+                    (int) ($get('pickup_district_id') ?? 0) === $branch->district_id
+                    || $senderBranch?->district_id === $branch->district_id
+                    || $receiverBranch?->district_id === $branch->district_id
+                    || (int) ($deliveryAddress['district_id'] ?? 0) === $branch->district_id
+                ),
+                ShipmentScope::City->value => (int) ($get('pickup_city_id') ?? 0) === $branch->city_id
+                    || $senderBranch?->city_id === $branch->city_id
+                    || $receiverBranch?->city_id === $branch->city_id
+                    || (int) ($deliveryAddress['city_id'] ?? 0) === $branch->city_id,
+                default => false,
+            };
+
+            if ($matches) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function customer(): BelongsTo

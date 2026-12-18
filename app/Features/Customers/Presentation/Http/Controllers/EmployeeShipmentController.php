@@ -3,10 +3,15 @@
 namespace App\Features\Customers\Presentation\Http\Controllers;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
+use App\Features\Customers\Application\Services\PickupLocationService;
 use App\Features\Customers\Application\UseCases\BulkTransferShipmentsToWarehouseUseCase;
 use App\Features\Customers\Application\UseCases\CreateEmployeeShipmentUseCase;
+use App\Features\Customers\Application\UseCases\DeleteCustomerShipmentUseCase;
+use App\Features\Customers\Application\UseCases\UpdateCustomerShipmentUseCase;
+use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Presentation\Http\Requests\BulkTransferShipmentsRequest;
 use App\Features\Customers\Presentation\Http\Requests\StoreEmployeeShipmentRequest;
@@ -15,6 +20,7 @@ use App\Features\Customers\Presentation\Http\Resources\ShipmentResource;
 use App\Features\Customers\Presentation\Http\Resources\WarehouseTransferResource;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,10 +31,12 @@ use Illuminate\Http\Request;
  * Branch employee shipment operations (the employee console): search
  * and inspect the shipments that touch my branch, transfer held
  * shipments into the warehouse, and create shipments at the counter
- * for walk-in customers. Visibility follows my branch's
- * shipment_visibility setting (all / own / warehouse / district,
- * default own = sender or receiver side is my branch); anything
- * outside it is invisible (404 on detail).
+ * for walk-in customers. Every action follows my branch's
+ * shipment_permissions matrix (view/create/edit/delete, each a union
+ * of all|branch|warehouse|district|city scopes; default [branch]);
+ * anything outside the view scope is invisible (404 on detail) and
+ * create/edit/delete outside their scope are refused (403). Admins
+ * bypass the matrix.
  */
 class EmployeeShipmentController extends Controller
 {
@@ -36,6 +44,9 @@ class EmployeeShipmentController extends Controller
         private readonly EmployeeRepositoryInterface $employees,
         private readonly BulkTransferShipmentsToWarehouseUseCase $transferToWarehouse,
         private readonly CreateEmployeeShipmentUseCase $createShipment,
+        private readonly UpdateCustomerShipmentUseCase $updateShipment,
+        private readonly DeleteCustomerShipmentUseCase $deleteShipment,
+        private readonly PickupLocationService $pickupLocation,
     ) {}
 
     public function search(Request $request): JsonResponse
@@ -149,10 +160,13 @@ class EmployeeShipmentController extends Controller
 
     public function store(StoreEmployeeShipmentRequest $request): JsonResponse
     {
+        $dto = CreateShipmentDTO::toDto($request->validated());
+        $this->authorizeCreate($request->user(), $request->integer('customer_id'), $dto);
+
         $shipment = $this->createShipment->execute(
             $request->user(),
             $request->integer('customer_id'),
-            CreateShipmentDTO::toDto($request->validated()),
+            $dto,
         );
 
         return response()->json([
@@ -162,9 +176,117 @@ class EmployeeShipmentController extends Controller
     }
 
     /**
-     * Shipments visible to the given branch under its
-     * shipment_visibility setting. A missing branch row (employee
-     * pointing at a deleted branch) sees nothing.
+     * Staff edit: same payload and awaiting_pickup rule as the
+     * sender's own edit, gated by the branch's edit scope.
+     */
+    public function update(StoreEmployeeShipmentRequest $request, int $shipment): JsonResponse
+    {
+        $model = $this->shipmentForAction($request->user(), $shipment, 'edit');
+
+        $updated = $this->updateShipment->execute(
+            $request->user(),
+            $model,
+            CreateShipmentDTO::toDto($request->validated()),
+        );
+
+        return response()->json([
+            'shipment' => new ShipmentResource($updated),
+            'message' => 'Shipment updated successfully.',
+        ]);
+    }
+
+    /**
+     * Staff delete: hard delete while awaiting_pickup (same rule as
+     * the sender's own delete), gated by the branch's delete scope.
+     */
+    public function destroy(Request $request, int $shipment): JsonResponse
+    {
+        $model = $this->shipmentForAction($request->user(), $shipment, 'delete');
+
+        $this->deleteShipment->execute($request->user(), $model);
+
+        return response()->json(['message' => 'Shipment deleted successfully.']);
+    }
+
+    /**
+     * The shipment being created must fall inside the actor branch's
+     * create scope. The actor's branch is the prospective origin for
+     * the branch scope only (sender_branch_id itself stays unassigned
+     * until branch receipt, 2026-12-16), so the default [branch]
+     * scope preserves counter creation; district/city are evaluated
+     * on the resolved pickup location and the receiver branch, and a
+     * counter dropoff counts as physically at the actor's branch for
+     * the warehouse scope.
+     */
+    private function authorizeCreate(User $user, int $customerId, CreateShipmentDTO $dto): void
+    {
+        if ($user->role === UserRole::Admin) {
+            return;
+        }
+
+        $employee = $this->employeeFor($user);
+        $branch = Branch::query()->find($employee->branchId);
+
+        if ($branch === null) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        $customer = Customer::query()->find($customerId);
+        $pickup = $this->pickupLocation->resolve($dto, $customer);
+        $receiverBranchId = $dto->receiverBranchId
+            ?? ($dto->pickupBranchName !== null
+                ? Branch::query()->where('name', $dto->pickupBranchName)->value('id')
+                : null);
+
+        $prospective = new Shipment;
+        $allowed = $prospective->matchesBranchShipmentScope($branch, 'create', [
+            'sender_branch_id' => null,
+            'actor_branch_id' => $branch->id,
+            'receiver_branch_id' => $receiverBranchId !== null ? (int) $receiverBranchId : null,
+            'pickup_city_id' => $pickup['pickup_city_id'] ?? $pickup['source_city_id'],
+            'pickup_district_id' => $pickup['pickup_district_id'],
+            'status' => ShipmentStatus::AwaitingPickup->value,
+            'physically_at_branch_id' => $dto->pickupMethod === PickupMethod::BranchDropoff
+                ? $branch->id
+                : null,
+        ]);
+
+        if (! $allowed) {
+            abort(403, 'This shipment is outside your branch\'s create permission scope.');
+        }
+    }
+
+    /**
+     * Load a shipment for edit/delete: 404 when it does not exist,
+     * 403 when it falls outside the actor branch's scope for the
+     * action (empty scope list denies everything). Admins bypass.
+     */
+    private function shipmentForAction(User $user, int $shipmentId, string $action): Shipment
+    {
+        $model = Shipment::query()->find($shipmentId);
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        if ($user->role === UserRole::Admin) {
+            return $model;
+        }
+
+        $employee = $this->employeeFor($user);
+        $branch = Branch::query()->find($employee->branchId);
+
+        if ($branch === null || ! $model->matchesBranchShipmentScope($branch, $action)) {
+            abort(403, "This shipment is outside your branch's {$action} permission scope.");
+        }
+
+        return $model;
+    }
+
+    /**
+     * Shipments visible to the given branch under its view scope.
+     * A missing branch row (employee pointing at a deleted branch)
+     * sees nothing.
      *
      * @return Builder<Shipment>
      */
@@ -176,7 +298,7 @@ class EmployeeShipmentController extends Controller
             return Shipment::query()->whereRaw('1 = 0');
         }
 
-        return Shipment::query()->visibleToBranch($branch);
+        return Shipment::query()->withinBranchShipmentScope($branch, 'view');
     }
 
     private function employeeFor(User $user): EmployeeEntity
