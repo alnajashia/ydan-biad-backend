@@ -36,20 +36,21 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
     }
 
     /**
+     * One saved address per customer: storing an address replaces
+     * the existing row in place (same id, so anything referencing
+     * the saved address keeps pointing at the customer's address)
+     * instead of creating a second row. The unique index on
+     * customer_id enforces this at the database level too. The
+     * single address is always the default one.
+     *
      * @param  array<string, mixed>  $data
      */
-    public function create(int $customerId, array $data): CustomerAddressEntity
+    public function upsertForCustomer(int $customerId, array $data): CustomerAddressEntity
     {
-        if (! empty($data['is_default'])) {
-            CustomerAddress::query()
-                ->where('customer_id', $customerId)
-                ->update(['is_default' => false]);
-        }
-
-        $model = CustomerAddress::create([
-            ...$data,
-            'customer_id' => $customerId,
-        ]);
+        $model = CustomerAddress::query()->updateOrCreate(
+            ['customer_id' => $customerId],
+            [...$data, 'is_default' => true],
+        );
         $model->loadMissing(['city', 'district']);
 
         return CustomerAddressMapper::toEntity($model);
@@ -69,14 +70,8 @@ class EloquentCustomerAddressRepository implements CustomerAddressRepositoryInte
             return null;
         }
 
-        if (! empty($data['is_default'])) {
-            CustomerAddress::query()
-                ->where('customer_id', $customerId)
-                ->where('id', '!=', $addressId)
-                ->update(['is_default' => false]);
-        }
-
-        $model->update($data);
+        // The single saved address is always the default one.
+        $model->update([...$data, 'is_default' => true]);
         $model->refresh();
         $model->loadMissing(['city', 'district']);
 

@@ -4,7 +4,10 @@ use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -152,4 +155,104 @@ test('a customer deletes a saved address', function () {
     $this->deleteJson("/api/customer/addresses/{$addressId}")->assertOk();
 
     expect(CustomerAddress::query()->find($addressId))->toBeNull();
+});
+
+test('storing a second saved address replaces the first instead of creating another', function () {
+    [$aden, $tawahi, $sanaa, $hamdan] = savedAddressPlaces();
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $firstId = $this->postJson('/api/customer/addresses', [
+        'label' => 'المنزل',
+        'city_id' => $aden->id,
+        'district_id' => $tawahi->id,
+        'address_line' => 'شارع الملكة أروى',
+    ])->assertCreated()->json('address.id');
+
+    // One saved address per customer: the second store replaces the
+    // existing address in place (same id), it never adds a row.
+    $this->postJson('/api/customer/addresses', [
+        'label' => 'العمل',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
+        'address_line' => 'شارع حدة',
+        'is_default' => false,
+    ])
+        ->assertCreated()
+        ->assertJsonPath('address.id', $firstId)
+        ->assertJsonPath('address.city_id', $sanaa->id)
+        ->assertJsonPath('address.address_line', 'شارع حدة')
+        ->assertJsonPath('address.is_default', true);
+
+    expect(CustomerAddress::query()->count())->toBe(1);
+
+    // GET keeps returning the list shape clients already consume,
+    // now with at most one address.
+    $this->getJson('/api/customer/addresses')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $firstId);
+});
+
+test('the database itself rejects a second saved address for one customer', function () {
+    [$aden, $tawahi] = savedAddressPlaces();
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $this->postJson('/api/customer/addresses', [
+        'city_id' => $aden->id,
+        'district_id' => $tawahi->id,
+        'address_line' => 'شارع الملكة أروى',
+    ])->assertCreated();
+
+    $customerId = CustomerAddress::query()->value('customer_id');
+
+    expect(fn () => CustomerAddress::query()->create([
+        'customer_id' => $customerId,
+        'label' => 'آخر',
+        'city_id' => $aden->id,
+        'district_id' => $tawahi->id,
+        'address_line' => 'عنوان ثانٍ',
+    ]))->toThrow(UniqueConstraintViolationException::class);
+});
+
+test('the one-address migration deletes older duplicates and keeps the latest updated', function () {
+    [$aden, $tawahi, $sanaa, $hamdan] = savedAddressPlaces();
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $keptId = $this->postJson('/api/customer/addresses', [
+        'city_id' => $aden->id,
+        'district_id' => $tawahi->id,
+        'address_line' => 'العنوان الأحدث',
+    ])->assertCreated()->json('address.id');
+
+    // Recreate the pre-migration state: no unique index, duplicates
+    // present, the kept row the most recently updated.
+    Schema::table('customer_addresses', function ($table) {
+        $table->dropUnique('customer_addresses_customer_id_unique');
+    });
+    $customerId = CustomerAddress::query()->value('customer_id');
+    foreach (['قديم 1', 'قديم 2'] as $line) {
+        DB::table('customer_addresses')->insert([
+            'customer_id' => $customerId,
+            'label' => 'المنزل',
+            'city_id' => $sanaa->id,
+            'district_id' => $hamdan->id,
+            'address_line' => $line,
+            'is_default' => false,
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subDay(),
+        ]);
+    }
+    expect(CustomerAddress::query()->count())->toBe(3);
+
+    $migration = require database_path('migrations/2026_12_18_220000_enforce_one_saved_address_per_customer.php');
+    $migration->up();
+
+    $remaining = CustomerAddress::query()->get();
+    expect($remaining)->toHaveCount(1)
+        ->and($remaining->first()->id)->toBe($keptId)
+        ->and($remaining->first()->address_line)->toBe('العنوان الأحدث')
+        ->and($remaining->first()->is_default)->toBeTrue();
 });

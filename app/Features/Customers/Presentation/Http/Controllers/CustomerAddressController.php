@@ -16,6 +16,10 @@ class CustomerAddressController extends Controller
         private readonly CustomerAddressService $addressService,
     ) {}
 
+    /**
+     * The customer's saved address as a list (kept for client
+     * compatibility): it now holds at most one address.
+     */
     public function index(Request $request): JsonResponse
     {
         $addresses = $this->addressService->listForUser($request->user()->id);
@@ -25,6 +29,12 @@ class CustomerAddressController extends Controller
         ]);
     }
 
+    /**
+     * Store the customer's one saved address. When an address
+     * already exists it is replaced in place (upsert, same id) —
+     * a second address is never created. 201 is returned either
+     * way, as before, so existing clients keep working.
+     */
     public function store(StoreCustomerAddressRequest $request): JsonResponse
     {
         $address = $this->addressService->createForUser(

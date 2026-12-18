@@ -2,6 +2,7 @@
 
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SetLocale;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'permission' => EnsurePermission::class,
             'account.active' => EnsureAccountActive::class,
+            'idempotent' => EnsureIdempotency::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

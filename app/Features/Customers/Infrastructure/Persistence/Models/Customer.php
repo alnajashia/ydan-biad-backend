@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id',
@@ -42,6 +43,14 @@ class Customer extends Model
     public function districtRef(): BelongsTo
     {
         return $this->belongsTo(District::class, 'district_id');
+    }
+
+    /**
+     * The customer's single saved address (unique per customer).
+     */
+    public function address(): HasOne
+    {
+        return $this->hasOne(CustomerAddress::class);
     }
 
     public function addresses(): HasMany
