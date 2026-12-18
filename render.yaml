@@ -5,7 +5,7 @@
 # connection string is pasted manually as DATABASE_URL (see README).
 services:
   - type: web
-    name: ydan-biad-backend
+    name: ydanbiad
     runtime: docker
     plan: free
     healthCheckPath: /up
