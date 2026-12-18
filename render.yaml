@@ -1,0 +1,43 @@
+# Render Blueprint — ydan-biad backend + PostgreSQL
+# Deploy: Render Dashboard -> New -> Blueprint -> select this repository.
+databases:
+  - name: ydan-biad-db
+    databaseName: ydan_biad
+    user: ydan_biad
+    plan: free
+
+services:
+  - type: web
+    name: ydan-biad-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /up
+    envVars:
+      - key: APP_NAME
+        value: "يد بيد"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      # Generate locally: php artisan key:generate --show  then paste in Render.
+      - key: APP_KEY
+        sync: false
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ydan-biad-db
+          property: connectionString
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: LOG_CHANNEL
+        value: stderr
+      # First admin account (created once by ProductionSeeder if set)
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
