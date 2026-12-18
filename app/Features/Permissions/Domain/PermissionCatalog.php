@@ -24,6 +24,7 @@ final class PermissionCatalog
             'shipments.view' => ['label' => 'عرض شحنات الفرع', 'group' => 'الشحنات'],
             'shipments.create' => ['label' => 'إنشاء شحنة في الفرع', 'group' => 'الشحنات'],
             'shipments.edit' => ['label' => 'تعديل الشحنات', 'group' => 'الشحنات'],
+            'shipments.delete' => ['label' => 'حذف الشحنات', 'group' => 'الشحنات'],
             'shipments.cancel' => ['label' => 'إلغاء الشحنات', 'group' => 'الشحنات'],
             'shipments.hold' => ['label' => 'تعليق الشحنات واستئنافها', 'group' => 'الشحنات'],
             'shipments.assign_courier' => ['label' => 'إسناد الشحنات إلى الموصلين', 'group' => 'الشحنات'],
@@ -87,10 +88,12 @@ final class PermissionCatalog
                 // courier assignment, trip shipment assignment) —
                 // handlers scope visibility to the manager's branch.
                 'shipments.view', 'shipments.assign_courier',
+                'shipments.edit', 'shipments.delete',
             ],
             'employee' => [
                 'employee.self',
-                'shipments.view', 'shipments.create', 'shipments.custody',
+                'shipments.view', 'shipments.create', 'shipments.edit',
+                'shipments.delete', 'shipments.custody',
                 'shipments.deliver', 'shipments.assign_courier',
                 'warehouse.transfer',
                 'trips.manage', 'trips.transition', 'trips.arrive', 'trips.handover',
