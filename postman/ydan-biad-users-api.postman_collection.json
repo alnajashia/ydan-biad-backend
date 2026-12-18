@@ -41,7 +41,7 @@
             "header": [{ "key": "Accept", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"777000000\",\n  \"password\": \"password\"\n}",
+              "raw": "{\n  \"phone\": \"781628009\",\n  \"password\": \"password\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] }
