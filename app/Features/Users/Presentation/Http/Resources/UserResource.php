@@ -40,8 +40,9 @@ class UserResource extends JsonResource
      * that were never uploaded; return null for those so clients
      * show "no image" instead of a broken picture. Local uploads
      * keep returning their storage path (clients prefix /storage);
-     * cloud uploads (Supabase Storage via the s3 disk) return the
-     * full public URL, since no local /storage file exists.
+     * cloud uploads (Supabase Storage via the s3 disk) return a
+     * short-lived signed URL: identity photos are sensitive, so the
+     * bucket stays PRIVATE and no permanent public link ever exists.
      */
     private function existingImage(?string $path): ?string
     {
@@ -56,6 +57,14 @@ class UserResource extends JsonResource
             return null;
         }
 
-        return $diskName === 'public' ? $path : $disk->url($path);
+        if ($diskName === 'public') {
+            return $path;
+        }
+
+        try {
+            return $disk->temporaryUrl($path, now()->addMinutes(15));
+        } catch (\Throwable) {
+            return $disk->url($path);
+        }
     }
 }
