@@ -38,8 +38,10 @@ class UserResource extends JsonResource
     /**
      * Seeded placeholder paths (identity/front.jpg) point at files
      * that were never uploaded; return null for those so clients
-     * show "no image" instead of a broken picture. Real uploads
-     * live on the public disk and pass through.
+     * show "no image" instead of a broken picture. Local uploads
+     * keep returning their storage path (clients prefix /storage);
+     * cloud uploads (Supabase Storage via the s3 disk) return the
+     * full public URL, since no local /storage file exists.
      */
     private function existingImage(?string $path): ?string
     {
@@ -47,6 +49,13 @@ class UserResource extends JsonResource
             return null;
         }
 
-        return Storage::disk('public')->exists($path) ? $path : null;
+        $diskName = config('filesystems.uploads_disk', 'public');
+        $disk = Storage::disk($diskName);
+
+        if (! $disk->exists($path)) {
+            return null;
+        }
+
+        return $diskName === 'public' ? $path : $disk->url($path);
     }
 }

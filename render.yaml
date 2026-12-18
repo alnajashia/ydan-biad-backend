@@ -39,6 +39,30 @@ services:
         value: database
       - key: LOG_CHANNEL
         value: stderr
+      # Uploads (identity photos) live in Supabase Storage, not on
+      # Render's ephemeral disk. Create a PUBLIC bucket named
+      # ydan-uploads in Supabase, then Storage -> S3 access keys.
+      - key: FILESYSTEM_DISK
+        value: s3
+      - key: UPLOADS_DISK
+        value: s3
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # Supabase project region, e.g. eu-central-1 (Project Settings -> General)
+      - key: AWS_DEFAULT_REGION
+        sync: false
+      - key: AWS_BUCKET
+        value: ydan-uploads
+      # https://<project-ref>.storage.supabase.co/storage/v1/s3
+      - key: AWS_ENDPOINT
+        sync: false
+      # https://<project-ref>.supabase.co/storage/v1/object/public/ydan-uploads
+      - key: AWS_URL
+        sync: false
+      - key: AWS_USE_PATH_STYLE_ENDPOINT
+        value: "true"
       # First admin account (created once by ProductionSeeder if set)
       - key: ADMIN_PHONE
         sync: false

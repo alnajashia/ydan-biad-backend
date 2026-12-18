@@ -30,6 +30,6 @@ class UpdateUserUseCase
 
     private function storeImage(UploadedFile $image): string
     {
-        return $image->store('identity', 'public');
+        return $image->store('identity', config('filesystems.uploads_disk', 'public'));
     }
 }
