@@ -20,6 +20,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function create(array $data): UserEntity
     {
         $model = User::create($data);
+
         return UserMapper::toEntity($model);
     }
 
@@ -36,6 +37,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         $model->refresh();
 
         $this->deleteReplacedImages($oldFrontImage, $oldBackImage, $model);
+
         return UserMapper::toEntity($model);
 
     }
@@ -49,7 +51,7 @@ class EloquentUserRepository implements UserRepositoryInterface
         }
 
         $this->revokeAllAccessTokens($userId);
-        Storage::disk('public')->delete(array_filter([
+        Storage::disk(config('filesystems.uploads_disk', 'public'))->delete(array_filter([
             $model->identity_front_image,
             $model->identity_back_image,
         ]));
@@ -98,7 +100,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     {
         foreach (['identity_front_image' => $oldFrontImage, 'identity_back_image' => $oldBackImage] as $field => $oldImage) {
             if ($oldImage !== null && $oldImage !== $model->{$field}) {
-                Storage::disk('public')->delete($oldImage);
+                Storage::disk(config('filesystems.uploads_disk', 'public'))->delete($oldImage);
             }
         }
     }
