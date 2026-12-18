@@ -24,11 +24,17 @@ class CustomerAddressService
         return $this->addresses->listForCustomer($customer->id);
     }
 
+    /**
+     * Store the customer's saved address. A customer has exactly
+     * one saved address, so storing again replaces the existing
+     * address (same id) rather than adding a second one — the same
+     * result as editing it through updateForUser().
+     */
     public function createForUser(int $userId, CreateCustomerAddressDTO $dto): CustomerAddressEntity
     {
         $customer = $this->customers->findOrCreateForUser($userId);
 
-        return $this->addresses->create($customer->id, $dto->toPersistenceArray());
+        return $this->addresses->upsertForCustomer($customer->id, $dto->toPersistenceArray());
     }
 
     /**

@@ -56,7 +56,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Public auth endpoints (Sanctum + rotating refresh tokens)
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+// Creation endpoints carry the `idempotent` double-submit guard:
+// a repeated submit with the same Idempotency-Key replays the first
+// response instead of creating a duplicate. Clients send one key
+// (UUID) per form submission and reuse it only when retrying that
+// submission; without a key, behaviour is unchanged, so legitimate
+// identical repeats (e.g. a second identical shipment) still work.
+// See App\Http\Middleware\EnsureIdempotency.
+Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:10,1', 'idempotent']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:5,1');
 
@@ -91,18 +98,18 @@ Route::middleware('auth:sanctum')->group(function () {
         // Admin user management
         Route::group([], function () {
             Route::apiResource('users', UserController::class)->only(['index', 'show'])->middleware('permission:users.view');
-            Route::apiResource('users', UserController::class)->only(['store'])->middleware('permission:users.create');
+            Route::apiResource('users', UserController::class)->only(['store'])->middleware(['permission:users.create', 'idempotent']);
             Route::apiResource('users', UserController::class)->only(['update'])->middleware('permission:users.edit');
             Route::apiResource('users', UserController::class)->only(['destroy'])->middleware('permission:users.delete');
             Route::patch('/users/{user}/activate', [UserController::class, 'activate'])->middleware('permission:users.edit');
             Route::patch('/users/{user}/suspend', [UserController::class, 'suspend'])->middleware('permission:users.edit');
 
             // Admin job-title management (jobs table backing employee profiles)
-            Route::apiResource('jobs', JobController::class)->middleware('permission:jobs.manage');
+            Route::apiResource('jobs', JobController::class)->middleware(['permission:jobs.manage', 'idempotent']);
 
             // Admin parcel-type catalog + customer requests for new types
             Route::get('/admin/parcel-types', [AdminParcelTypeController::class, 'index'])->middleware('permission:parcel_types.manage');
-            Route::post('/admin/parcel-types', [AdminParcelTypeController::class, 'store'])->middleware('permission:parcel_types.manage');
+            Route::post('/admin/parcel-types', [AdminParcelTypeController::class, 'store'])->middleware(['permission:parcel_types.manage', 'idempotent']);
             Route::put('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update'])->middleware('permission:parcel_types.manage');
             Route::patch('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'update'])->middleware('permission:parcel_types.manage');
             Route::delete('/admin/parcel-types/{parcelType}', [AdminParcelTypeController::class, 'destroy'])->middleware('permission:parcel_types.manage');
@@ -112,18 +119,18 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Admin locations & pricing management (branches, cities, districts, shipping prices)
             Route::apiResource('branches', BranchController::class)->only(['index', 'show'])->middleware('permission:branches.view');
-            Route::apiResource('branches', BranchController::class)->only(['store', 'update', 'destroy'])->middleware('permission:branches.manage');
-            // Per-branch shipment permission matrix for branch staff
-            // (view/create/edit/delete x all|branch|warehouse|district|city).
-            Route::patch('/admin/branches/{branch}/shipment-permissions', [BranchController::class, 'updateShipmentPermissions'])->middleware('permission:branches.manage');
-            Route::apiResource('cities', CityController::class)->middleware('permission:locations.manage');
-            Route::apiResource('districts', DistrictController::class)->middleware('permission:locations.manage');
-            Route::apiResource('prices', ShippingPriceController::class)->middleware('permission:prices.manage');
+            Route::apiResource('branches', BranchController::class)->only(['store', 'update', 'destroy'])->middleware(['permission:branches.manage', 'idempotent']);
+            // Per-branch shipment visibility for branch staff
+            // (all / own / warehouse / district; default own).
+            Route::patch('/admin/branches/{branch}/visibility', [BranchController::class, 'updateVisibility'])->middleware('permission:branches.manage');
+            Route::apiResource('cities', CityController::class)->middleware(['permission:locations.manage', 'idempotent']);
+            Route::apiResource('districts', DistrictController::class)->middleware(['permission:locations.manage', 'idempotent']);
+            Route::apiResource('prices', ShippingPriceController::class)->middleware(['permission:prices.manage', 'idempotent']);
 
             // Admin fleet management (vehicles + driver list)
-            Route::apiResource('vehicles', VehicleController::class)->middleware('permission:vehicles.manage');
+            Route::apiResource('vehicles', VehicleController::class)->middleware(['permission:vehicles.manage', 'idempotent']);
             Route::get('/admin/vehicle-types', [VehicleTypeController::class, 'index'])->middleware('permission:vehicle_types.manage');
-            Route::post('/admin/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:vehicle_types.manage');
+            Route::post('/admin/vehicle-types', [VehicleTypeController::class, 'store'])->middleware(['permission:vehicle_types.manage', 'idempotent']);
             Route::delete('/admin/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'destroy'])->middleware('permission:vehicle_types.manage');
             Route::get('/drivers', [DriverController::class, 'index'])->middleware('permission:drivers.view');
 
@@ -156,7 +163,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // admin-only.
         Route::group([], function () {
             Route::apiResource('employees', EmployeeController::class)->only(['index', 'show'])->middleware('permission:employees.view');
-            Route::apiResource('employees', EmployeeController::class)->only(['store'])->middleware('permission:employees.create');
+            Route::apiResource('employees', EmployeeController::class)->only(['store'])->middleware(['permission:employees.create', 'idempotent']);
             Route::apiResource('employees', EmployeeController::class)->only(['update'])->middleware('permission:employees.edit');
         });
         Route::group([], function () {
@@ -170,10 +177,10 @@ Route::middleware('auth:sanctum')->group(function () {
         // assignment dropdowns and the trip form: pick by name, never
         // type a courier, driver, or vehicle ID.
         Route::group([], function () {
-            Route::post('/branch-manager/employees', [BranchManagerEmployeeController::class, 'store'])->middleware('permission:employees.create');
+            Route::post('/branch-manager/employees', [BranchManagerEmployeeController::class, 'store'])->middleware(['permission:employees.create', 'idempotent']);
             Route::get('/branch-manager/available-users', [BranchManagerEmployeeController::class, 'availableUsers'])->middleware('permission:employees.create');
-            Route::post('/branch-manager/employees/existing', [BranchManagerEmployeeController::class, 'storeExisting'])->middleware('permission:employees.create');
-            Route::post('/admin/employees/with-account', [EmployeeController::class, 'storeWithAccount'])->middleware('permission:employees.create');
+            Route::post('/branch-manager/employees/existing', [BranchManagerEmployeeController::class, 'storeExisting'])->middleware(['permission:employees.create', 'idempotent']);
+            Route::post('/admin/employees/with-account', [EmployeeController::class, 'storeWithAccount'])->middleware(['permission:employees.create', 'idempotent']);
             Route::get('/branch-manager/branch-profile', [BranchProfileController::class, 'show']);
             Route::get('/employee/branch-profile', [BranchProfileController::class, 'show']);
             Route::get('/branch-manager/jobs', [BranchManagerEmployeeController::class, 'jobs'])->middleware('permission:employees.create');
@@ -188,9 +195,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // Branch schedules (holidays + working days): admins manage any
         // branch, branch managers only their own branch
         Route::group([], function () {
-            Route::apiResource('holidays', HolidayController::class)->only(['index', 'store', 'destroy'])->middleware('permission:schedules.manage');
+            Route::apiResource('holidays', HolidayController::class)->only(['index', 'store', 'destroy'])->middleware(['permission:schedules.manage', 'idempotent']);
             Route::get('/working-days', [WorkingDayController::class, 'index'])->middleware('permission:schedules.manage');
-            Route::post('/working-days', [WorkingDayController::class, 'store'])->middleware('permission:schedules.manage');
+            Route::post('/working-days', [WorkingDayController::class, 'store'])->middleware(['permission:schedules.manage', 'idempotent']);
         });
 
         // Shared notifications (every authenticated active user — staff
@@ -203,8 +210,8 @@ Route::middleware('auth:sanctum')->group(function () {
         // their own branch; fine-grained branch authorization lives in the
         // trip use cases)
         Route::group([], function () {
-            Route::apiResource('trips', TripController::class)->middleware('permission:trips.manage');
-            Route::post('/trips/{trip}/shipments', [TripController::class, 'assignShipment'])->middleware('permission:trips.manage');
+            Route::apiResource('trips', TripController::class)->middleware(['permission:trips.manage', 'idempotent']);
+            Route::post('/trips/{trip}/shipments', [TripController::class, 'assignShipment'])->middleware(['permission:trips.manage', 'idempotent']);
             Route::delete('/trips/{trip}/shipments/{shipment}', [TripController::class, 'unassignShipment'])->middleware('permission:trips.manage');
         });
 
@@ -247,10 +254,7 @@ Route::middleware('auth:sanctum')->group(function () {
             // it (Laravel matches routes in registration order).
             Route::post('/employee/shipments/transfer-to-warehouse', [EmployeeShipmentController::class, 'bulkTransferToWarehouse'])->middleware('permission:warehouse.transfer');
             Route::post('/employee/shipments/{shipment}/transfer-to-warehouse', [EmployeeShipmentController::class, 'transferToWarehouse'])->middleware('permission:warehouse.transfer');
-            Route::post('/employee/shipments', [EmployeeShipmentController::class, 'store'])->middleware('permission:shipments.create');
-            Route::put('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'update'])->middleware('permission:shipments.edit');
-            Route::patch('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'update'])->middleware('permission:shipments.edit');
-            Route::delete('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'destroy'])->middleware('permission:shipments.delete');
+            Route::post('/employee/shipments', [EmployeeShipmentController::class, 'store'])->middleware(['permission:shipments.create', 'idempotent']);
         });
 
         // Warehouse keeper: pending transfers at their own branch + confirm,
@@ -288,14 +292,14 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         // Customer resource CRUD (admin / owner-scoped)
-        Route::apiResource('customers', CustomerController::class);
+        Route::apiResource('customers', CustomerController::class)->middleware('idempotent');
 
         // Customer mobile app feature endpoints
         Route::prefix('customer')->group(function () {
             // Recipient lookup + parcel-type requests (customers only)
             Route::middleware('role:customer')->group(function () {
                 Route::get('/recipients/search', [RecipientController::class, 'search']);
-                Route::post('/parcel-types/request', [CustomerParcelTypeRequestController::class, 'store']);
+                Route::post('/parcel-types/request', [CustomerParcelTypeRequestController::class, 'store'])->middleware('idempotent');
             });
 
             // Home dashboard (stats + latest shipments + unread count)
@@ -312,13 +316,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Saved addresses
             Route::get('/addresses', [CustomerAddressController::class, 'index']);
-            Route::post('/addresses', [CustomerAddressController::class, 'store']);
+            Route::post('/addresses', [CustomerAddressController::class, 'store'])->middleware('idempotent');
             Route::put('/addresses/{address}', [CustomerAddressController::class, 'update']);
             Route::delete('/addresses/{address}', [CustomerAddressController::class, 'destroy']);
 
             // Shipments lifecycle (create wizard, history/search/filter, track, favorite, verify receipt)
             Route::get('/shipments', [CustomerShipmentController::class, 'index']);
-            Route::post('/shipments', [CustomerShipmentController::class, 'store']);
+            Route::post('/shipments', [CustomerShipmentController::class, 'store'])->middleware('idempotent');
             Route::get('/shipments/track/{trackingNumber}', [CustomerShipmentController::class, 'track']);
             Route::get('/shipments/{shipment}', [CustomerShipmentController::class, 'show']);
             Route::put('/shipments/{shipment}', [CustomerShipmentController::class, 'update']);
