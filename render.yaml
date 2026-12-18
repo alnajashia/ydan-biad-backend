@@ -1,11 +1,8 @@
-# Render Blueprint — ydan-biad backend + PostgreSQL
-# Deploy: Render Dashboard -> New -> Blueprint -> select this repository.
-databases:
-  - name: ydan-biad-db
-    databaseName: ydan_biad
-    user: ydan_biad
-    plan: free
-
+# Render Blueprint — ydan-biad backend on Render, PostgreSQL database on Supabase
+# Deploy: Render Dashboard -> New -> Blueprint -> select this repository,
+# branch feat/render-postgres.
+# No Render Postgres service: the database lives on Supabase and its
+# connection string is pasted manually as DATABASE_URL (see README).
 services:
   - type: web
     name: ydan-biad-backend
@@ -24,10 +21,16 @@ services:
         sync: false
       - key: DB_CONNECTION
         value: pgsql
+      # Supabase connection string, pasted manually in Render.
+      # Use the SESSION pooler string (Supabase Dashboard -> Connect ->
+      # Session pooler, host *.pooler.supabase.com, port 5432): it works
+      # over IPv4, unlike the direct db.<ref>.supabase.co host (IPv6 only).
+      # Do NOT use the transaction pooler (port 6543): migrations and
+      # prepared statements need session mode.
       - key: DATABASE_URL
-        fromDatabase:
-          name: ydan-biad-db
-          property: connectionString
+        sync: false
+      - key: DB_SSLMODE
+        value: require
       - key: SESSION_DRIVER
         value: database
       - key: CACHE_STORE
