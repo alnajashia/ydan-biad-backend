@@ -25,17 +25,25 @@ class CustomerDashboardController extends Controller
 
         $baseQuery = Shipment::query()->where('customer_id', $customer->id);
 
+        // Single GROUP BY query instead of 10 sequential COUNT(*) round-trips.
+        $grouped = (clone $baseQuery)
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $countFor = static fn (ShipmentStatus $status): int => (int) ($grouped[$status->value] ?? 0);
+
         $counts = [
-            'awaiting_pickup' => (clone $baseQuery)->where('status', ShipmentStatus::AwaitingPickup)->count(),
-            'to_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::ToSourceBranch)->count(),
-            'at_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtSourceBranch)->count(),
-            'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
-            'at_destination_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtDestinationBranch)->count(),
-            'out_for_delivery' => (clone $baseQuery)->where('status', ShipmentStatus::OutForDelivery)->count(),
-            'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
-            'cancelled' => (clone $baseQuery)->where('status', ShipmentStatus::Cancelled)->count(),
-            'on_hold' => (clone $baseQuery)->where('status', ShipmentStatus::OnHold)->count(),
-            'total' => (clone $baseQuery)->count(),
+            'awaiting_pickup' => $countFor(ShipmentStatus::AwaitingPickup),
+            'to_source_branch' => $countFor(ShipmentStatus::ToSourceBranch),
+            'at_source_branch' => $countFor(ShipmentStatus::AtSourceBranch),
+            'in_transit' => $countFor(ShipmentStatus::InTransit),
+            'at_destination_branch' => $countFor(ShipmentStatus::AtDestinationBranch),
+            'out_for_delivery' => $countFor(ShipmentStatus::OutForDelivery),
+            'delivered' => $countFor(ShipmentStatus::Delivered),
+            'cancelled' => $countFor(ShipmentStatus::Cancelled),
+            'on_hold' => $countFor(ShipmentStatus::OnHold),
+            'total' => (int) $grouped->sum(),
         ];
 
         $latestShipments = (clone $baseQuery)

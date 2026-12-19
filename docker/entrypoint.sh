@@ -2,25 +2,37 @@
 set -e
 cd /var/www/html
 
-# Render provides DATABASE_URL; Laravel reads it via DB_URL (config/database.php)
+# Map DATABASE_URL -> DB_URL if provided by CranL / Render / Railway
 if [ -z "$DB_URL" ] && [ -n "$DATABASE_URL" ]; then
   export DB_URL="$DATABASE_URL"
 fi
 export APP_URL="${APP_URL:-$RENDER_EXTERNAL_URL}"
-if [ -z "$DB_CONNECTION" ]; then
-  case "$DATABASE_URL" in
-    mysql://*) export DB_CONNECTION=mysql ;;
-    *) export DB_CONNECTION=pgsql ;;
-  esac
+export DB_CONNECTION="${DB_CONNECTION:-pgsql}"
+
+# Configure Nginx port
+PORT="${PORT:-10000}"
+sed "s/__PORT__/${PORT}/g" /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
+rm -f /etc/nginx/sites-enabled/default
+
+# Run PostgreSQL migrations
+php artisan migrate --force
+
+# Run ProductionSeeder ONLY on first boot (empty cities table) or when forced
+if [ "${RUN_SEEDER_ON_BOOT:-false}" = "true" ]; then
+  php artisan db:seed --class=ProductionSeeder --force
+else
+  CITY_COUNT=$(php artisan tinker --execute="echo \App\Features\Customers\Infrastructure\Persistence\Models\City::count();" 2>/dev/null | tr -dc '0-9' || echo "0")
+  if [ "${CITY_COUNT:-0}" -eq 0 ]; then
+    php artisan db:seed --class=ProductionSeeder --force
+  fi
 fi
 
-php artisan config:clear
-php artisan migrate --force
-php artisan db:seed --class=ProductionSeeder --force
 php artisan storage:link || true
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
-export PHP_CLI_SERVER_WORKERS=4
 
-exec php artisan serve --host=0.0.0.0 --port="${PORT:-10000}"
+chown -R www-data:www-data storage bootstrap/cache
+
+php-fpm -D
+exec nginx -g "daemon off;"

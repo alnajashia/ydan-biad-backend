@@ -32,6 +32,21 @@ class EloquentReportRepository implements ReportRepositoryInterface
 
         $now = CarbonImmutable::now();
 
+        // Single conditional aggregation instead of 3 separate full-table scans on shipments.
+        $revenues = $this->revenueQuery()
+            ->selectRaw(
+                'COALESCE(SUM(total_price), 0) as total_revenue, '
+                .'COALESCE(SUM(CASE WHEN created_at BETWEEN ? AND ? THEN total_price ELSE 0 END), 0) as today_revenue, '
+                .'COALESCE(SUM(CASE WHEN created_at BETWEEN ? AND ? THEN total_price ELSE 0 END), 0) as month_revenue',
+                [
+                    $now->startOfDay(),
+                    $now->endOfDay(),
+                    $now->startOfMonth(),
+                    $now->endOfMonth(),
+                ],
+            )
+            ->first();
+
         return new DashboardSummaryEntity(
             totalUsers: array_sum($usersByRole),
             usersByRole: $usersByRole,
@@ -40,13 +55,9 @@ class EloquentReportRepository implements ReportRepositoryInterface
             totalShipments: array_sum($shipmentsByStatus),
             shipmentsByStatus: $shipmentsByStatus,
             deliveredShipments: $shipmentsByStatus[ShipmentStatus::Delivered->value],
-            totalRevenue: (float) $this->revenueQuery()->sum('total_price'),
-            todayRevenue: (float) $this->revenueQuery()
-                ->whereBetween('created_at', [$now->startOfDay(), $now->endOfDay()])
-                ->sum('total_price'),
-            thisMonthRevenue: (float) $this->revenueQuery()
-                ->whereBetween('created_at', [$now->startOfMonth(), $now->endOfMonth()])
-                ->sum('total_price'),
+            totalRevenue: (float) ($revenues?->total_revenue ?? 0),
+            todayRevenue: (float) ($revenues?->today_revenue ?? 0),
+            thisMonthRevenue: (float) ($revenues?->month_revenue ?? 0),
         );
     }
 

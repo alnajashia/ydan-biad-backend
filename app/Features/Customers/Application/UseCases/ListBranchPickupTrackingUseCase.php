@@ -6,16 +6,9 @@ use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
-/**
- * Branch-manager pickup tracking: shipments this branch's couriers are
- * collecting (claimed via pickup_assigned_branch_id) plus shipments
- * already received at this branch (sender_branch_id), so the manager
- * follows their status and details through pickup and delivery.
- * Optional ?status= filter.
- */
 class ListBranchPickupTrackingUseCase
 {
     public function __construct(
@@ -23,10 +16,12 @@ class ListBranchPickupTrackingUseCase
     ) {}
 
     /**
-     * @return Collection<int, Shipment>
+     * @return LengthAwarePaginator<int, Shipment>
      */
-    public function execute(User $actor, ?string $status = null): Collection
+    public function execute(User $actor, ?string $status = null, int $perPage = 50): LengthAwarePaginator
     {
+        $perPage = min(max($perPage, 1), 100);
+
         $query = Shipment::query()
             ->with(['parcels', 'schedule', 'customer.user', 'pickupCourier', 'pickupCity', 'pickupDistrict', 'senderBranch', 'receiverBranch'])
             ->when($status !== null && $status !== '', fn (Builder $q) => $q->where('status', $status))
@@ -38,7 +33,7 @@ class ListBranchPickupTrackingUseCase
                 ->where(fn (Builder $q) => $q
                     ->whereNotNull('pickup_assigned_branch_id')
                     ->orWhereNotNull('sender_branch_id'))
-                ->get();
+                ->paginate($perPage);
         }
 
         $employee = $this->employees->findByUserId($actor->id);
@@ -51,6 +46,6 @@ class ListBranchPickupTrackingUseCase
             ->where(fn (Builder $q) => $q
                 ->where('pickup_assigned_branch_id', $employee->branchId)
                 ->orWhere('sender_branch_id', $employee->branchId))
-            ->get();
+            ->paginate($perPage);
     }
 }

@@ -40,13 +40,18 @@ class CustomerShipmentController extends Controller
 
         $baseQuery = Shipment::query()->where('customer_id', $customer->id);
 
+        $grouped = (clone $baseQuery)
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
         $counts = [
-            'all' => (clone $baseQuery)->count(),
-            'awaiting_pickup' => (clone $baseQuery)->where('status', ShipmentStatus::AwaitingPickup)->count(),
-            'to_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::ToSourceBranch)->count(),
-            'in_transit' => (clone $baseQuery)->where('status', ShipmentStatus::InTransit)->count(),
-            'at_source_branch' => (clone $baseQuery)->where('status', ShipmentStatus::AtSourceBranch)->count(),
-            'delivered' => (clone $baseQuery)->where('status', ShipmentStatus::Delivered)->count(),
+            'all' => (int) $grouped->sum(),
+            'awaiting_pickup' => (int) ($grouped[ShipmentStatus::AwaitingPickup->value] ?? 0),
+            'to_source_branch' => (int) ($grouped[ShipmentStatus::ToSourceBranch->value] ?? 0),
+            'in_transit' => (int) ($grouped[ShipmentStatus::InTransit->value] ?? 0),
+            'at_source_branch' => (int) ($grouped[ShipmentStatus::AtSourceBranch->value] ?? 0),
+            'delivered' => (int) ($grouped[ShipmentStatus::Delivered->value] ?? 0),
         ];
 
         $query = (clone $baseQuery)
@@ -63,10 +68,11 @@ class CustomerShipmentController extends Controller
         }
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('tracking_number', 'like', "%{$search}%")
-                    ->orWhere('recipient_phone', 'like', "%{$search}%")
-                    ->orWhere('recipient_name', 'like', "%{$search}%");
+            $likeOp = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $likeOp): void {
+                $q->where('tracking_number', $likeOp, "%{$search}%")
+                    ->orWhere('recipient_phone', $likeOp, "%{$search}%")
+                    ->orWhere('recipient_name', $likeOp, "%{$search}%");
             });
         }
 

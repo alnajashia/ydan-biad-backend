@@ -8,11 +8,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/**
- * Branch-manager pickup queue: shipments awaiting a pickup courier
- * that the actor's branch may claim (see ListPickupQueueUseCase).
- * Claiming happens through POST /shipments/{id}/assign-pickup-courier.
- */
 class PickupQueueController extends Controller
 {
     public function __construct(
@@ -21,10 +16,17 @@ class PickupQueueController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $shipments = $this->listPickupQueue->execute($request->user());
+        $perPage = min(max($request->integer('per_page', 50), 1), 100);
+        $paginator = $this->listPickupQueue->execute($request->user(), $perPage);
 
         return response()->json([
-            'shipments' => ShipmentResource::collection($shipments),
+            'shipments' => ShipmentResource::collection($paginator->items()),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ]);
     }
 }

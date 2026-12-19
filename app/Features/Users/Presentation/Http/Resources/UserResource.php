@@ -10,6 +10,16 @@ use Illuminate\Support\Facades\Storage;
 class UserResource extends JsonResource
 {
     /**
+     * Seeded placeholder paths that were never actually uploaded.
+     *
+     * @var list<string>
+     */
+    private const PLACEHOLDER_PATHS = [
+        'identity/front.jpg',
+        'identity/back.jpg',
+    ];
+
+    /**
      * Transform the resource into an array.
      *
      * @return array<string, mixed>
@@ -36,29 +46,24 @@ class UserResource extends JsonResource
     }
 
     /**
-     * Seeded placeholder paths (identity/front.jpg) point at files
-     * that were never uploaded; return null for those so clients
-     * show "no image" instead of a broken picture. Local uploads
-     * keep returning their storage path (clients prefix /storage);
-     * cloud uploads (Supabase Storage via the s3 disk) return a
-     * short-lived signed URL: identity photos are sensitive, so the
-     * bucket stays PRIVATE and no permanent public link ever exists.
+     * Resolve an identity image path without making synchronous network
+     * round-trips to S3/Supabase on every serialized user.
+     *
+     * - On local "public" disk, checks the local filesystem directly.
+     * - On S3/cloud disks, signs a 15-minute temporary URL locally (HMAC,
+     *   zero network calls) instead of calling $disk->exists().
      */
     private function existingImage(?string $path): ?string
     {
-        if ($path === null || $path === '') {
+        if ($path === null || $path === '' || in_array($path, self::PLACEHOLDER_PATHS, true)) {
             return null;
         }
 
         $diskName = config('filesystems.uploads_disk', 'public');
         $disk = Storage::disk($diskName);
 
-        if (! $disk->exists($path)) {
-            return null;
-        }
-
         if ($diskName === 'public') {
-            return $path;
+            return $disk->exists($path) ? $path : null;
         }
 
         try {

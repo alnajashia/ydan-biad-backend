@@ -44,11 +44,15 @@ class YemenGovernoratesSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::GOVERNORATES as $governorate) {
-            City::query()->updateOrCreate(
-                ['name_ar' => $governorate['ar']],
-                ['name_en' => $governorate['en'], 'code' => $governorate['code']],
-            );
-        }
+        $now = now();
+        $rows = array_map(fn (array $g): array => [
+            'name_ar' => $g['ar'],
+            'name_en' => $g['en'],
+            'code' => $g['code'],
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], self::GOVERNORATES);
+
+        City::query()->upsert($rows, ['name_ar'], ['name_en', 'code', 'updated_at']);
     }
 }

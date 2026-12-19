@@ -93,7 +93,7 @@ class EnsureIdempotency
      * Insert the claim row, or return the response to send instead
      * (replay / conflict) when the claim already exists.
      */
-    private function claim(string $actorKey, string $scope, string $key, string $requestHash, int $ttlSeconds): int|JsonResponse
+    private function claim(string $actorKey, string $scope, string $key, string $requestHash, int $ttlSeconds, int $attempt = 0): int|JsonResponse
     {
         try {
             return (int) DB::table('idempotency_keys')->insertGetId([
@@ -116,8 +116,6 @@ class EnsureIdempotency
             ->first();
 
         if ($existing === null) {
-            // The competing claim was released between insert and
-            // lookup; ask the client to retry rather than guessing.
             return $this->conflict('A duplicate request is being processed. Please retry shortly.');
         }
 
@@ -125,10 +123,10 @@ class EnsureIdempotency
         $staleProcessing = $existing->response_status === null
             && now()->diffInSeconds($existing->created_at, absolute: true) > self::PROCESSING_STALE_SECONDS;
 
-        if ($expired || $staleProcessing) {
+        if (($expired || $staleProcessing) && $attempt < 2) {
             DB::table('idempotency_keys')->where('id', $existing->id)->delete();
 
-            return $this->claim($actorKey, $scope, $key, $requestHash, $ttlSeconds);
+            return $this->claim($actorKey, $scope, $key, $requestHash, $ttlSeconds, $attempt + 1);
         }
 
         if (! hash_equals((string) $existing->request_hash, $requestHash)) {

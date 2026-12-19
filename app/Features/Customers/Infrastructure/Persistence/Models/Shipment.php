@@ -103,26 +103,38 @@ class Shipment extends Model
                         ShipmentScope::District->value => $branch->district_id === null
                             // A branch with no district matches no district.
                             ? $q->whereRaw('1 = 0')
-                            : $q->where('pickup_district_id', $branch->district_id)
-                                ->orWhereHas('senderBranch', function (Builder $sender) use ($branch): void {
-                                    $sender->where('district_id', $branch->district_id);
-                                })
-                                // Receiver side: the district of the branch
-                                // that serves the receiver, or the
-                                // home-delivery district once recorded.
-                                ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
-                                    $receiver->where('district_id', $branch->district_id);
-                                })
-                                ->orWhere('delivery_address->district_id', $branch->district_id),
-                        ShipmentScope::City->value => $q
-                            ->where('pickup_city_id', $branch->city_id)
-                            ->orWhereHas('senderBranch', function (Builder $sender) use ($branch): void {
-                                $sender->where('city_id', $branch->city_id);
-                            })
-                            ->orWhereHas('receiverBranch', function (Builder $receiver) use ($branch): void {
-                                $receiver->where('city_id', $branch->city_id);
-                            })
-                            ->orWhere('delivery_address->city_id', $branch->city_id),
+                            : (function () use ($q, $branch): Builder {
+                                $districtBranchIds = Branch::query()
+                                    ->where('district_id', $branch->district_id)
+                                    ->pluck('id')
+                                    ->all();
+
+                                $q->where('pickup_district_id', $branch->district_id)
+                                    ->orWhere('delivery_address->district_id', $branch->district_id);
+
+                                if ($districtBranchIds !== []) {
+                                    $q->orWhereIn('sender_branch_id', $districtBranchIds)
+                                        ->orWhereIn('receiver_branch_id', $districtBranchIds);
+                                }
+
+                                return $q;
+                            })(),
+                        ShipmentScope::City->value => (function () use ($q, $branch): Builder {
+                            $cityBranchIds = Branch::query()
+                                ->where('city_id', $branch->city_id)
+                                ->pluck('id')
+                                ->all();
+
+                            $q->where('pickup_city_id', $branch->city_id)
+                                ->orWhere('delivery_address->city_id', $branch->city_id);
+
+                            if ($cityBranchIds !== []) {
+                                $q->orWhereIn('sender_branch_id', $cityBranchIds)
+                                    ->orWhereIn('receiver_branch_id', $cityBranchIds);
+                            }
+
+                            return $q;
+                        })(),
                         default => $q->whereRaw('1 = 0'),
                     };
                 });
@@ -164,8 +176,10 @@ class Shipment extends Model
         $deliveryAddress = $get('delivery_address');
         $deliveryAddress = is_array($deliveryAddress) ? $deliveryAddress : [];
 
-        $senderBranch = $senderBranchId !== null ? Branch::query()->find($senderBranchId) : null;
-        $receiverBranch = $receiverBranchId !== null ? Branch::query()->find($receiverBranchId) : null;
+        $needsBranchGeo = in_array(ShipmentScope::District->value, $scopes, true)
+            || in_array(ShipmentScope::City->value, $scopes, true);
+        $senderBranch = ($needsBranchGeo && $senderBranchId !== null) ? Branch::query()->find($senderBranchId) : null;
+        $receiverBranch = ($needsBranchGeo && $receiverBranchId !== null) ? Branch::query()->find($receiverBranchId) : null;
 
         foreach ($scopes as $scope) {
             $matches = match ($scope) {

@@ -120,9 +120,9 @@ Route::middleware('auth:sanctum')->group(function () {
             // Admin locations & pricing management (branches, cities, districts, shipping prices)
             Route::apiResource('branches', BranchController::class)->only(['index', 'show'])->middleware('permission:branches.view');
             Route::apiResource('branches', BranchController::class)->only(['store', 'update', 'destroy'])->middleware(['permission:branches.manage', 'idempotent']);
-            // Per-branch shipment visibility for branch staff
-            // (all / own / warehouse / district; default own).
-            Route::patch('/admin/branches/{branch}/visibility', [BranchController::class, 'updateVisibility'])->middleware('permission:branches.manage');
+            // Per-branch shipment permission matrix for branch staff
+            // (view/create/edit/delete x all|branch|warehouse|district|city).
+            Route::patch('/admin/branches/{branch}/shipment-permissions', [BranchController::class, 'updateShipmentPermissions'])->middleware('permission:branches.manage');
             Route::apiResource('cities', CityController::class)->middleware(['permission:locations.manage', 'idempotent']);
             Route::apiResource('districts', DistrictController::class)->middleware(['permission:locations.manage', 'idempotent']);
             Route::apiResource('prices', ShippingPriceController::class)->middleware(['permission:prices.manage', 'idempotent']);
@@ -255,6 +255,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/employee/shipments/transfer-to-warehouse', [EmployeeShipmentController::class, 'bulkTransferToWarehouse'])->middleware('permission:warehouse.transfer');
             Route::post('/employee/shipments/{shipment}/transfer-to-warehouse', [EmployeeShipmentController::class, 'transferToWarehouse'])->middleware('permission:warehouse.transfer');
             Route::post('/employee/shipments', [EmployeeShipmentController::class, 'store'])->middleware(['permission:shipments.create', 'idempotent']);
+            Route::patch('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'update'])->middleware('permission:shipments.edit');
+            Route::delete('/employee/shipments/{shipment}', [EmployeeShipmentController::class, 'destroy'])->middleware('permission:shipments.delete');
         });
 
         // Warehouse keeper: pending transfers at their own branch + confirm,

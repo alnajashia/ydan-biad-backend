@@ -366,6 +366,8 @@ class YemenDistrictsSeeder extends Seeder
     public function run(): void
     {
         $cityIds = City::query()->pluck('id', 'code');
+        $now = now();
+        $rows = [];
 
         foreach (self::DISTRICTS as $district) {
             $cityId = $cityIds->get($district['governorate_code']);
@@ -377,10 +379,18 @@ class YemenDistrictsSeeder extends Seeder
                 );
             }
 
-            District::query()->updateOrCreate(
-                ['city_id' => $cityId, 'name_ar' => $district['ar']],
-                ['name_en' => $district['en'], 'code' => $district['code']],
-            );
+            $rows[] = [
+                'city_id' => $cityId,
+                'name_ar' => $district['ar'],
+                'name_en' => $district['en'],
+                'code' => $district['code'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        foreach (array_chunk($rows, 150) as $chunk) {
+            District::query()->upsert($chunk, ['city_id', 'name_ar'], ['name_en', 'code', 'updated_at']);
         }
     }
 }

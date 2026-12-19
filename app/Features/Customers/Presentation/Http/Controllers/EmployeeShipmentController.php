@@ -58,9 +58,14 @@ class EmployeeShipmentController extends Controller
 
         $baseQuery = $this->branchShipmentsQuery($employee->branchId);
 
-        $counts = ['all' => (clone $baseQuery)->count()];
+        $grouped = (clone $baseQuery)
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $counts = ['all' => (int) $grouped->sum()];
         foreach (ShipmentStatus::cases() as $case) {
-            $counts[$case->value] = (clone $baseQuery)->where('status', $case)->count();
+            $counts[$case->value] = (int) ($grouped[$case->value] ?? 0);
         }
 
         $query = (clone $baseQuery)
@@ -73,12 +78,13 @@ class EmployeeShipmentController extends Controller
         }
 
         if ($search !== '') {
-            $query->where(function (Builder $q) use ($search): void {
-                $q->where('tracking_number', 'like', "%{$search}%")
-                    ->orWhere('recipient_phone', 'like', "%{$search}%")
-                    ->orWhere('recipient_name', 'like', "%{$search}%")
-                    ->orWhereHas('customer.user', function (Builder $userQuery) use ($search): void {
-                        $userQuery->where('phone', 'like', "%{$search}%");
+            $likeOp = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function (Builder $q) use ($search, $likeOp): void {
+                $q->where('tracking_number', $likeOp, "%{$search}%")
+                    ->orWhere('recipient_phone', $likeOp, "%{$search}%")
+                    ->orWhere('recipient_name', $likeOp, "%{$search}%")
+                    ->orWhereHas('customer.user', function (Builder $userQuery) use ($search, $likeOp): void {
+                        $userQuery->where('phone', $likeOp, "%{$search}%");
                     });
             });
         }

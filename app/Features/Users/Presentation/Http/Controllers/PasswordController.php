@@ -3,6 +3,7 @@
 namespace App\Features\Users\Presentation\Http\Controllers;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
+use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PasswordResetCode;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -15,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class PasswordController extends Controller
 {
+    public function __construct(
+        private readonly TokenService $tokens,
+    ) {}
+
     /** Staff may change only their password — never personal data. */
     public function change(Request $request): JsonResponse
     {
@@ -48,7 +53,6 @@ class PasswordController extends Controller
 
         if ($user !== null) {
             $code = (string) random_int(100000, 999999);
-            // One transaction: reset code + queued SMS row together.
             DB::transaction(function () use ($user, $code): void {
                 PasswordResetCode::query()->where('user_id', $user->id)->whereNull('used_at')->delete();
                 PasswordResetCode::query()->create([
@@ -80,24 +84,37 @@ class PasswordController extends Controller
         ]);
         $phone = PhoneNumber::normalize($data['phone']);
         $user = User::query()->where('phone', $phone)->first();
-        $record = $user === null ? null : PasswordResetCode::query()
-            ->where('user_id', $user->id)->whereNull('used_at')->latest()->first();
 
         $invalid = fn () => ValidationException::withMessages([
             'code' => ['رمز الاسترجاع غير صحيح أو منتهي الصلاحية.'],
         ]);
 
-        if ($user === null || $record === null || $record->expires_at->isPast() || $record->attempts >= 5) {
-            throw $invalid();
-        }
-        if (! Hash::check($data['code'], $record->code_hash)) {
-            $record->increment('attempts');
+        if ($user === null) {
             throw $invalid();
         }
 
-        $record->forceFill(['used_at' => now()])->save();
-        $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user, $data, $invalid): void {
+            $record = PasswordResetCode::query()
+                ->where('user_id', $user->id)
+                ->whereNull('used_at')
+                ->latest()
+                ->lockForUpdate()
+                ->first();
+
+            if ($record === null || $record->expires_at->isPast() || $record->attempts >= 5) {
+                throw $invalid();
+            }
+
+            if (! Hash::check($data['code'], $record->code_hash)) {
+                $record->increment('attempts');
+                throw $invalid();
+            }
+
+            $record->forceFill(['used_at' => now()])->save();
+            $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
+            // Revoke BOTH Sanctum access tokens AND refresh_tokens.
+            $this->tokens->revokeAllSessions($user->id);
+        });
 
         return response()->json(['message' => 'تم تعيين كلمة مرور جديدة بنجاح. سجّل الدخول الآن.']);
     }
