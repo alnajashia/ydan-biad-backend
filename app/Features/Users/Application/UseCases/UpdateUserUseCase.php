@@ -15,21 +15,20 @@ class UpdateUserUseCase
 
     public function execute(int $userId, UpdateUserDTO $dto): UserEntity
     {
-        $frontImage = $dto->identityFrontImage instanceof UploadedFile
-            ? $this->storeImage($dto->identityFrontImage)
-            : null;
-
-        $backImage = $dto->identityBackImage instanceof UploadedFile
-            ? $this->storeImage($dto->identityBackImage)
-            : null;
+        $frontImage = $this->resolveImage($dto->identityFrontImage);
+        $backImage = $this->resolveImage($dto->identityBackImage);
 
         $dto = $dto->withStoredImages($frontImage, $backImage);
 
         return $this->users->update($userId, $dto->toPersistenceArray());
     }
 
-    private function storeImage(UploadedFile $image): string
+    private function resolveImage(UploadedFile|string|null $image): ?string
     {
-        return $image->store('identity', config('filesystems.uploads_disk', 'public'));
+        if ($image instanceof UploadedFile) {
+            return $image->store('identity', config('filesystems.uploads_disk', 'public'));
+        }
+
+        return is_string($image) && $image !== '' ? $image : null;
     }
 }

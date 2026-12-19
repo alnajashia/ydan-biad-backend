@@ -2,14 +2,13 @@
 set -e
 cd /var/www/html
 
-# Map DATABASE_URL -> DB_URL if provided by CranL / Render / Railway
+# Map DATABASE_URL -> DB_URL if provided by CranL
 if [ -z "$DB_URL" ] && [ -n "$DATABASE_URL" ]; then
   export DB_URL="$DATABASE_URL"
 fi
-export APP_URL="${APP_URL:-$RENDER_EXTERNAL_URL}"
 export DB_CONNECTION="${DB_CONNECTION:-pgsql}"
 
-# Configure Nginx port
+# Configure Nginx port (CranL injects PORT automatically)
 PORT="${PORT:-10000}"
 sed "s/__PORT__/${PORT}/g" /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
 rm -f /etc/nginx/sites-enabled/default

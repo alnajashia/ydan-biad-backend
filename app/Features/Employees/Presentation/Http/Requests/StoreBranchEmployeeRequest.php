@@ -5,6 +5,7 @@ namespace App\Features\Employees\Presentation\Http\Requests;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
+use App\Features\Users\Presentation\Http\Rules\IdentityImageRule;
 use App\Features\Users\Presentation\Http\Rules\PhoneNumberRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -45,8 +46,8 @@ class StoreBranchEmployeeRequest extends FormRequest
             'gender' => ['required', new Enum(Gender::class)],
             'identity_type' => ['required', new Enum(IdentityType::class)],
             'identity_number' => ['required', 'string', 'max:100', Rule::unique('users', 'identity_number')],
-            'identity_front_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
-            'identity_back_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
+            'identity_front_image' => ['required', new IdentityImageRule],
+            'identity_back_image' => ['required', new IdentityImageRule],
             'identity_expiry_date' => ['required', 'date'],
             'job_id' => ['required_without:job_name', 'nullable', 'integer', Rule::exists('jobs', 'id')],
             'job_name' => ['required_without:job_id', 'nullable', 'string', 'max:255', Rule::exists('jobs', 'name')],

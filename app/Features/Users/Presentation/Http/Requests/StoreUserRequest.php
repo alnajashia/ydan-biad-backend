@@ -7,6 +7,7 @@ use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Enums\UserStatus;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
+use App\Features\Users\Presentation\Http\Rules\IdentityImageRule;
 use App\Features\Users\Presentation\Http\Rules\PhoneNumberRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,8 +40,8 @@ class StoreUserRequest extends FormRequest
             'status' => ['nullable', new Enum(UserStatus::class)],
             'identity_type' => ['required', new Enum(IdentityType::class)],
             'identity_number' => ['required', 'string', 'max:100', Rule::unique('users', 'identity_number')],
-            'identity_front_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
-            'identity_back_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
+            'identity_front_image' => ['required', new IdentityImageRule],
+            'identity_back_image' => ['required', new IdentityImageRule],
             'identity_expiry_date' => ['required', 'date'],
             'account_verified_at' => ['nullable', 'date'],
             'role' => ['nullable', new Enum(UserRole::class)],
