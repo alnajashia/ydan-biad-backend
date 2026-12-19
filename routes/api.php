@@ -48,6 +48,7 @@ use App\Features\Trips\Presentation\Http\Controllers\KeeperTripController;
 use App\Features\Trips\Presentation\Http\Controllers\TripController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
+use App\Features\Users\Presentation\Http\Controllers\DirectUploadController;
 use App\Features\Users\Presentation\Http\Controllers\PasswordController;
 use App\Features\Users\Presentation\Http\Controllers\PhoneVerificationController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
@@ -75,6 +76,9 @@ Route::post('/auth/reset-password', [PasswordController::class, 'reset'])->middl
 Route::post('/auth/phone/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:5,1');
 Route::post('/auth/phone/verify', [PhoneVerificationController::class, 'verifyCode'])->middleware('throttle:10,1');
 
+// Direct-to-Cloudflare-R2 presigned PUT upload (pre-registration; requires verified phone token)
+Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration'])->middleware('throttle:10,1');
+
 // Public reference data for registration & guest browsing (cities, branches, prices, parcel types)
 Route::prefix('customer/reference')->group(function () {
     Route::get('/cities', [CustomerReferenceController::class, 'cities']);
@@ -94,6 +98,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/me/permissions', [PermissionController::class, 'mine']);
         Route::post('/me/password', [PasswordController::class, 'change']);
+        // Direct-to-Cloudflare-R2 presigned PUT upload for authenticated staff/users
+        Route::post('/uploads/presign', [DirectUploadController::class, 'presignAuthenticated'])->middleware('throttle:20,1');
 
         // Admin user management
         Route::group([], function () {

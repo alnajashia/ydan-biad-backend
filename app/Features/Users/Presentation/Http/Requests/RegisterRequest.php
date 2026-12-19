@@ -5,6 +5,7 @@ namespace App\Features\Users\Presentation\Http\Requests;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
+use App\Features\Users\Presentation\Http\Rules\IdentityImageRule;
 use App\Features\Users\Presentation\Http\Rules\PhoneNumberRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,8 +37,8 @@ class RegisterRequest extends FormRequest
             'gender' => ['required', new Enum(Gender::class)],
             'identity_type' => ['required', new Enum(IdentityType::class)],
             'identity_number' => ['required', 'string', 'max:100', Rule::unique('users', 'identity_number')],
-            'identity_front_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
-            'identity_back_image' => ['required', 'image', 'max:5120', 'mimes:png,jpg,jpeg,webp'],
+            'identity_front_image' => ['required', new IdentityImageRule],
+            'identity_back_image' => ['required', new IdentityImageRule],
             'identity_expiry_date' => ['required', 'date'],
             // Phone verification token from POST /auth/phone/verify — the
             // phone must have been verified before registering.
