@@ -11,11 +11,9 @@ use Illuminate\Validation\ValidationException;
 
 class SendPhoneOtpUseCase
 {
+    public const RESEND_INTERVAL_SECONDS = 60;
+
     /**
-     * Generate a 6-digit OTP, store its hash with a 10-minute TTL in the
-     * shared phone_verifications table (keyed by phone — the same table
-     * the pre-registration flow uses), and return metadata for delivery.
-     *
      * @return array{expires_at: string, debug_code?: string}
      */
     public function execute(int $userId): array
@@ -28,19 +26,36 @@ class SendPhoneOtpUseCase
             ]);
         }
 
+        $record = PhoneVerification::query()->firstOrNew(['phone' => $userPhone]);
+
+        if ($record->exists && $record->last_sent_at !== null) {
+            $retryAfter = self::RESEND_INTERVAL_SECONDS - (int) $record->last_sent_at->diffInSeconds(now());
+            if ($retryAfter > 0) {
+                $message = __('auth.phone_code_resend_too_soon');
+                $exception = ValidationException::withMessages(['phone' => [$message]]);
+                $exception->response = response()->json([
+                    'message' => $message,
+                    'errors' => ['phone' => [$message]],
+                    'retry_after_seconds' => $retryAfter,
+                ], 422);
+
+                throw $exception;
+            }
+        }
+
         $plainCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $now = now();
         $expiresAt = $now->copy()->addMinutes(10);
 
-        // One transaction: the code row and its queued SMS row land
-        // together or not at all (storage only — never sent here).
-        DB::transaction(function () use ($userPhone, $plainCode, $expiresAt, $now, $userId): void {
-            $record = PhoneVerification::query()->firstOrNew(['phone' => $userPhone]);
+        DB::transaction(function () use ($record, $userPhone, $plainCode, $expiresAt, $now, $userId): void {
             $record->fill([
                 'code_hash' => Hash::make($plainCode),
                 'expires_at' => $expiresAt,
                 'last_sent_at' => $now,
                 'attempts' => 0,
+                'verified_at' => null,
+                'verification_token_hash' => null,
+                'token_expires_at' => null,
             ]);
             $record->save();
 

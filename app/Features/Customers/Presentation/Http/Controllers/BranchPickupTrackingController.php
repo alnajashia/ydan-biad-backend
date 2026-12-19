@@ -8,11 +8,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/**
- * GET /api/branch-manager/pickup-tracking — shipments the actor's
- * branch claimed for pickup or already received, with courier,
- * sender/recipient and status details. Supports ?status=.
- */
 class BranchPickupTrackingController extends Controller
 {
     public function __construct(
@@ -21,13 +16,21 @@ class BranchPickupTrackingController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $shipments = $this->listTracking->execute(
+        $perPage = min(max($request->integer('per_page', 50), 1), 100);
+        $paginator = $this->listTracking->execute(
             $request->user(),
             $request->query('status'),
+            $perPage,
         );
 
         return response()->json([
-            'shipments' => ShipmentResource::collection($shipments),
+            'shipments' => ShipmentResource::collection($paginator->items()),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ]);
     }
 }

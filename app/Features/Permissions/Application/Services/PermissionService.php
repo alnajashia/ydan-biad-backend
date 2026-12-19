@@ -7,15 +7,27 @@ use App\Features\Permissions\Domain\PermissionCatalog;
 use App\Features\Permissions\Infrastructure\Persistence\Models\JobPermission;
 use App\Features\Permissions\Infrastructure\Persistence\Models\UserPermission;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Effective permission = per-user override ?? job grant/deny (via the
  * employee's job title) ?? role default.
  * Admins bypass everything (all permissions effective).
+ *
+ * Results are cached per-request in memory and in Laravel's Cache store
+ * (5 minutes, version-keyed) so protected routes don't hit the database
+ * up to 4 times on every API call.
  */
 class PermissionService
 {
+    private const CACHE_TTL_SECONDS = 300;
+
+    private const VERSION_KEY = 'permissions:cache_version';
+
+    /** @var array<int, array<string, bool>> */
+    private array $requestEffectiveCache = [];
+
     public function has(?User $user, string $code): bool
     {
         if ($user === null) {
@@ -26,31 +38,9 @@ class PermissionService
             return true;
         }
 
-        $override = UserPermission::query()
-            ->where('user_id', $user->id)
-            ->where('permission_code', $code)
-            ->value('granted');
+        $effective = $this->effectiveFor($user);
 
-        if ($override !== null) {
-            return (bool) $override;
-        }
-
-        $jobId = $this->jobIdFor($user);
-        if ($jobId !== null) {
-            $jobGrant = JobPermission::query()
-                ->where('job_id', $jobId)
-                ->where('permission_code', $code)
-                ->value('granted');
-
-            if ($jobGrant !== null) {
-                return (bool) $jobGrant;
-            }
-        }
-
-        return DB::table('role_permissions')
-            ->where('role', $user->role?->value)
-            ->where('permission_code', $code)
-            ->exists();
+        return (bool) ($effective[$code] ?? false);
     }
 
     /**
@@ -64,25 +54,46 @@ class PermissionService
             return array_fill_keys($codes, true);
         }
 
-        $roleGrants = DB::table('role_permissions')
-            ->where('role', $user->role?->value)
-            ->pluck('permission_code')
-            ->all();
-        $overrides = UserPermission::query()
-            ->where('user_id', $user->id)
-            ->pluck('granted', 'permission_code');
-        $jobOverrides = collect($this->jobOverridesFor($user));
-
-        $effective = [];
-        foreach ($codes as $code) {
-            $effective[$code] = match (true) {
-                $overrides->has($code) => (bool) $overrides[$code],
-                $jobOverrides->has($code) => (bool) $jobOverrides[$code],
-                default => in_array($code, $roleGrants, true),
-            };
+        if (isset($this->requestEffectiveCache[$user->id])) {
+            return $this->requestEffectiveCache[$user->id];
         }
 
-        return $effective;
+        $version = (int) Cache::get(self::VERSION_KEY, 1);
+        $cacheKey = "permissions:v{$version}:user:{$user->id}:role:".($user->role?->value ?? 'none');
+
+        $resolve = function () use ($user, $codes): array {
+            $roleGrants = array_flip(
+                DB::table('role_permissions')
+                    ->where('role', $user->role?->value)
+                    ->pluck('permission_code')
+                    ->all()
+            );
+
+            $overrides = UserPermission::query()
+                ->where('user_id', $user->id)
+                ->pluck('granted', 'permission_code');
+
+            $jobOverrides = $this->jobOverridesFor($user);
+
+            $resolved = [];
+            foreach ($codes as $code) {
+                if ($overrides->has($code)) {
+                    $resolved[$code] = (bool) $overrides[$code];
+                } elseif (array_key_exists($code, $jobOverrides)) {
+                    $resolved[$code] = (bool) $jobOverrides[$code];
+                } else {
+                    $resolved[$code] = isset($roleGrants[$code]);
+                }
+            }
+
+            return $resolved;
+        };
+
+        $effective = app()->environment('testing')
+            ? $resolve()
+            : Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, $resolve);
+
+        return $this->requestEffectiveCache[$user->id] = $effective;
     }
 
     /**
@@ -90,6 +101,10 @@ class PermissionService
      */
     public function jobIdFor(User $user): ?int
     {
+        if ($user->relationLoaded('employee')) {
+            return $user->employee?->job_id !== null ? (int) $user->employee->job_id : null;
+        }
+
         $jobId = $user->employee()->value('job_id');
 
         return $jobId === null ? null : (int) $jobId;
@@ -147,6 +162,8 @@ class PermissionService
                 );
             }
         }
+
+        $this->bumpCacheVersion();
     }
 
     /**
@@ -183,5 +200,14 @@ class PermissionService
                 );
             }
         }
+
+        $this->bumpCacheVersion();
+    }
+
+    private function bumpCacheVersion(): void
+    {
+        $this->requestEffectiveCache = [];
+        $current = (int) Cache::get(self::VERSION_KEY, 1);
+        Cache::forever(self::VERSION_KEY, $current + 1);
     }
 }

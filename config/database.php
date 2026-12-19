@@ -20,7 +20,7 @@ return [
     // Local development defaults to MySQL. On hosting (Render/Supabase)
     // DATABASE_URL is set and PostgreSQL is used instead. An explicit
     // DB_CONNECTION always wins (tests set sqlite, Render sets pgsql).
-    'default' => env('DB_CONNECTION', env('DATABASE_URL') ? 'pgsql' : 'mysql'),
+    'default' => env('DB_CONNECTION', 'pgsql'),
 
     /*
     |--------------------------------------------------------------------------

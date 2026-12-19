@@ -2,10 +2,12 @@
 
 namespace App\Features\Trips\Application\UseCases;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
+use App\Features\Customers\Infrastructure\Persistence\Models\ShipmentTrackingEvent;
+use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Trips\Application\Support\TripAuthorizer;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
@@ -16,18 +18,6 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Departure: the assigned driver, or an employee / branch manager of the
- * source branch, starts the trip ("بدء الرحلة"). Every assigned shipment
- * moves to in_transit.
- *
- * The trip OTP is generated here — ONE code per trip — stored on the trip
- * and handed to the driver twice: in the depart response and as a
- * notification. The driver shows the same code at the source-branch
- * handover and at the destination-branch receipt.
- *
- * @return array{trip: TripEntity, otp_code: string}
- */
 class DepartTripUseCase
 {
     public function __construct(
@@ -53,18 +43,17 @@ class DepartTripUseCase
         }
 
         $otp = TripOtp::generate();
-
         $shipments = $trip->shipments()->get();
 
         DB::transaction(function () use ($trip, $otp, $shipments, $actor): void {
+            $now = now();
+
             $trip->update([
                 'status' => TripStatus::InProgress,
                 'otp_code' => $otp->value,
-                'departed_at' => now(),
+                'departed_at' => $now,
             ]);
 
-            // The trip OTP itself is NEVER written to the log — only the
-            // fact that one was generated.
             $this->activity->log($actor, 'trip.departed', $trip, [
                 'status' => TripStatus::Scheduled->value,
             ], [
@@ -73,23 +62,37 @@ class DepartTripUseCase
                 'shipment_count' => $shipments->count(),
             ]);
 
-            foreach ($shipments as $shipment) {
-                $oldStatus = $shipment->status;
+            if ($shipments->isNotEmpty()) {
+                Shipment::query()
+                    ->whereIn('id', $shipments->pluck('id')->all())
+                    ->update([
+                        'status' => ShipmentStatus::InTransit->value,
+                        'updated_by' => $actor->id,
+                        'updated_at' => $now,
+                    ]);
 
-                $shipment->update(['status' => ShipmentStatus::InTransit]);
+                $trackingRows = [];
+                foreach ($shipments as $shipment) {
+                    $oldStatus = $shipment->status;
 
-                $shipment->trackingEvents()->create([
-                    'status' => ShipmentStatus::InTransit->value,
-                    'title' => 'الشحنة في الطريق',
-                    'description' => 'غادرت الشحنة الفرع وهي في الطريق إلى فرع الوجهة.',
-                    'occurred_at' => now(),
-                ]);
+                    $trackingRows[] = [
+                        'shipment_id' => $shipment->id,
+                        'status' => ShipmentStatus::InTransit->value,
+                        'title' => 'الشحنة في الطريق',
+                        'description' => 'غادرت الشحنة الفرع وهي في الطريق إلى فرع الوجهة.',
+                        'occurred_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
 
-                $this->activity->log($actor, 'shipment.status_changed', $shipment, [
-                    'status' => $oldStatus->value,
-                ], [
-                    'status' => ShipmentStatus::InTransit->value,
-                ]);
+                    $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+                        'status' => $oldStatus->value,
+                    ], [
+                        'status' => ShipmentStatus::InTransit->value,
+                    ]);
+                }
+
+                ShipmentTrackingEvent::query()->insert($trackingRows);
             }
 
             $driverPhone = User::query()->find($trip->driver_user_id)?->phone;
