@@ -17,11 +17,12 @@ class CustomerReferenceController extends Controller
 
     public function cities(): JsonResponse
     {
-        $cities = Cache::remember('reference:cities', self::REFERENCE_TTL_SECONDS, function () {
+        $cities = Cache::remember('reference:cities:v2', self::REFERENCE_TTL_SECONDS, function () {
             return City::query()
                 ->with(['districts' => fn ($q) => $q->orderBy('name_ar')])
                 ->orderBy('name_ar')
-                ->get();
+                ->get()
+                ->toArray();
         });
 
         return response()->json(['data' => $cities]);
@@ -29,7 +30,7 @@ class CustomerReferenceController extends Controller
 
     public function branches(): JsonResponse
     {
-        $branches = Cache::remember('reference:branches', self::REFERENCE_TTL_SECONDS, function () {
+        $branches = Cache::remember('reference:branches:v2', self::REFERENCE_TTL_SECONDS, function () {
             $items = Branch::query()
                 ->with(['city', 'district'])
                 ->where('status', BranchStatus::Active->value)
@@ -43,7 +44,7 @@ class CustomerReferenceController extends Controller
                 $branch->district?->delivery_price ?? $branch->city?->delivery_price,
             ));
 
-            return $items;
+            return $items->toArray();
         });
 
         return response()->json(['data' => $branches]);
@@ -51,11 +52,12 @@ class CustomerReferenceController extends Controller
 
     public function prices(): JsonResponse
     {
-        $prices = Cache::remember('reference:prices', self::REFERENCE_TTL_SECONDS, function () {
+        $prices = Cache::remember('reference:prices:v2', self::REFERENCE_TTL_SECONDS, function () {
             return ShippingPrice::query()
                 ->with(['sourceCity', 'destinationCity'])
                 ->orderBy('source_city_id')
-                ->get();
+                ->get()
+                ->toArray();
         });
 
         return response()->json(['data' => $prices]);
@@ -63,8 +65,8 @@ class CustomerReferenceController extends Controller
 
     public function parcelTypes(): JsonResponse
     {
-        $types = Cache::remember('reference:parcel_types', self::REFERENCE_TTL_SECONDS, function () {
-            return ParcelTypeModel::query()->orderBy('id')->get();
+        $types = Cache::remember('reference:parcel_types:v2', self::REFERENCE_TTL_SECONDS, function () {
+            return ParcelTypeModel::query()->orderBy('id')->get()->toArray();
         });
 
         return response()->json(['data' => $types]);
